@@ -800,7 +800,7 @@ func (app *App) SelectCategoriesHandler(w http.ResponseWriter, r *http.Request) 
 // SelectItemsHandler renders the updated item select fragment
 func (app *App) SelectItemsHandler(w http.ResponseWriter, r *http.Request) {
 	var items []models.Item
-	err := db.DB.Select(&items, "SELECT id, code, description, default_uom FROM items ORDER BY description ASC LIMIT 500")
+	err := db.DB.Select(&items, "SELECT id, code, description, default_uom FROM items ORDER BY description ASC LIMIT 50")
 	if err != nil {
 		http.Error(w, "Failed to load items", http.StatusInternalServerError)
 		return
@@ -813,14 +813,14 @@ func (app *App) SearchItemsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	limitStr := r.URL.Query().Get("limit")
-	limit := 40
+	limit := 50
 	if limitStr == "all" {
-		limit = 1000
+		limit = 50
 	} else if l, err := strconv.Atoi(limitStr); err == nil && l > 0 {
 		limit = l
 	}
-	if limit > 1000 {
-		limit = 1000
+	if limit > 50 {
+		limit = 50
 	}
 
 	var items []models.Item

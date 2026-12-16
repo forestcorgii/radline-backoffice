@@ -625,7 +625,7 @@ function onQuoteItemSelect(inputEl) {
     // Rapid 80ms debounce before querying server
     clearTimeout(window._quoteSearchDebounceTimer);
     window._quoteSearchDebounceTimer = setTimeout(() => {
-        fetch('/items/search?q=' + encodeURIComponent(rawVal) + '&limit=100&format=json', {
+        fetch('/items/search?q=' + encodeURIComponent(rawVal) + '&limit=50&format=json', {
             headers: { 'Accept': 'application/json' }
         })
         .then(res => res.json())

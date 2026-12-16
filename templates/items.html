@@ -562,9 +562,16 @@
         const container = input.closest('.searchable-dropdown');
         if (!container) return;
         const items = container.querySelectorAll('.generic-dd-item');
+        let visibleCount = 0;
         items.forEach(item => {
             const text = (item.getAttribute('data-display') || '').toLowerCase();
-            item.style.display = (filter === '' || text.includes(filter)) ? 'block' : 'none';
+            const matches = (filter === '' || text.includes(filter));
+            if (matches && visibleCount < 50) {
+                item.style.display = 'block';
+                visibleCount++;
+            } else {
+                item.style.display = 'none';
+            }
         });
         updateDropdownPosition(input);
     }

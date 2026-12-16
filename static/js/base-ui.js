@@ -177,120 +177,63 @@ function closeMobileSidebarOnNav() {
 }
 
 // Quick Actions dynamic handler
+const QUICK_ACTION_TARGETS = {
+    'receive-stock': { url: '/inventory/receiving', cardId: 'receive-stock-card', toggleFn: 'toggleReceiveStockForm' },
+    'adjust-stock': { url: '/inventory/adjustments', cardId: 'adjust-stock-card', toggleFn: 'toggleAdjustStockForm' },
+    'add-item': { url: '/items', cardId: 'add-item-card', toggleFn: 'toggleAddItemForm' },
+    'add-brand': { url: '/brands', cardId: 'add-brand-card', toggleFn: 'toggleAddBrandForm' },
+    'add-category': { url: '/categories', cardId: 'add-category-card', toggleFn: 'toggleAddCategoryForm' },
+    'add-uom-setting': {
+        url: '/uoms',
+        candidates: [
+            { cardId: 'add-conversion-card', toggleFn: 'toggleAddConversionForm' },
+            { cardId: 'add-uom-card', toggleFn: 'toggleAddUomForm' },
+            { cardId: 'add-uom-setting-card', toggleFn: 'toggleAddUomSettingForm' }
+        ]
+    },
+    'add-customer': { url: '/customers', cardId: 'add-customer-card', toggleFn: 'toggleAddCustomerForm' },
+    'record-sale': { url: '/sales', cardId: 'encode-sales-card', toggleFn: 'toggleEncodeSalesForm' },
+    'add-goal': { url: '/goals', modalId: 'add-goal-modal' },
+    'add-reminder': { url: '/calendar?action=new', modalId: 'add-reminder-modal' },
+    'add-user': { url: '/settings/users', modalId: 'add-user-modal' },
+    'add-role': { url: '/settings/roles', modalId: 'add-role-modal' }
+};
+
+function openQuickActionTarget(action) {
+    const spec = QUICK_ACTION_TARGETS[action];
+    if (!spec) return false;
+    if (spec.modalId) {
+        const modal = document.getElementById(spec.modalId);
+        if (!modal) return false;
+        modal.style.display = 'flex';
+        return true;
+    }
+    const candidates = spec.candidates || [{ cardId: spec.cardId, toggleFn: spec.toggleFn }];
+    for (const { cardId, toggleFn } of candidates) {
+        const card = document.getElementById(cardId);
+        const fn = window[toggleFn];
+        if (card && typeof fn === 'function') {
+            if (getComputedStyle(card).display === 'none') {
+                fn();
+            } else {
+                card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
 function handleQuickAction(action, url, event) {
     if (event) event.preventDefault();
     closeQuickCreateMenu();
 
-    if (action === 'receive-stock') {
-        if (typeof window.toggleReceiveStockForm === 'function' && document.getElementById('receive-stock-card')) {
-            window.toggleReceiveStockForm();
-            return;
-        }
-        htmx.ajax('GET', url || '/inventory/receiving', { target: '#main-content', pushUrl: true });
-        return;
-    }
-    if (action === 'adjust-stock') {
-        if (typeof window.toggleAdjustStockForm === 'function' && document.getElementById('adjust-stock-card')) {
-            window.toggleAdjustStockForm();
-            return;
-        }
-        htmx.ajax('GET', url || '/inventory/adjustments', { target: '#main-content', pushUrl: true });
-        return;
-    }
-    if (action === 'add-item') {
-        if (typeof window.toggleAddItemForm === 'function' && document.getElementById('add-item-card')) {
-            window.toggleAddItemForm();
-            return;
-        }
-        htmx.ajax('GET', '/items', { target: '#main-content', pushUrl: true });
-        return;
-    }
-    if (action === 'add-brand') {
-        if (typeof window.toggleAddBrandForm === 'function' && document.getElementById('add-brand-card')) {
-            window.toggleAddBrandForm();
-            return;
-        }
-        htmx.ajax('GET', '/brands', { target: '#main-content', pushUrl: true });
-        return;
-    }
-    if (action === 'add-category') {
-        if (typeof window.toggleAddCategoryForm === 'function' && document.getElementById('add-category-card')) {
-            window.toggleAddCategoryForm();
-            return;
-        }
-        htmx.ajax('GET', '/categories', { target: '#main-content', pushUrl: true });
-        return;
-    }
-    if (action === 'add-uom-setting') {
-        if (typeof window.toggleAddConversionForm === 'function' && document.getElementById('add-conversion-card')) {
-            window.toggleAddConversionForm();
-            return;
-        }
-        if (typeof window.toggleAddUomForm === 'function' && document.getElementById('add-uom-card')) {
-            window.toggleAddUomForm();
-            return;
-        }
-        if (typeof window.toggleAddUomSettingForm === 'function' && document.getElementById('add-uom-setting-card')) {
-            window.toggleAddUomSettingForm();
-            return;
-        }
-        htmx.ajax('GET', '/uoms', { target: '#main-content', pushUrl: true });
-        return;
-    }
-    if (action === 'add-customer') {
-        if (typeof window.toggleAddCustomerForm === 'function' && document.getElementById('add-customer-card')) {
-            window.toggleAddCustomerForm();
-            return;
-        }
-        htmx.ajax('GET', '/customers', { target: '#main-content', pushUrl: true });
-        return;
-    }
-    if (action === 'record-sale') {
-        if (typeof window.toggleEncodeSalesForm === 'function' && document.getElementById('encode-sales-card')) {
-            window.toggleEncodeSalesForm();
-            return;
-        }
-        htmx.ajax('GET', '/sales', { target: '#main-content', pushUrl: true });
-        return;
-    }
-    if (action === 'add-goal') {
-        const modal = document.getElementById('add-goal-modal');
-        if (modal) {
-            modal.style.display = 'flex';
-            return;
-        }
-        htmx.ajax('GET', '/goals', { target: '#main-content', pushUrl: true });
-        return;
-    }
-    if (action === 'add-reminder') {
-        const modal = document.getElementById('add-reminder-modal');
-        if (modal) {
-            modal.style.display = 'flex';
-            return;
-        }
-        htmx.ajax('GET', '/calendar?action=new', { target: '#main-content', pushUrl: true });
-        return;
-    }
-    if (action === 'add-user') {
-        const modal = document.getElementById('add-user-modal');
-        if (modal) {
-            modal.style.display = 'flex';
-            return;
-        }
-        htmx.ajax('GET', '/settings/users', { target: '#main-content', pushUrl: true });
-        return;
-    }
-    if (action === 'add-role') {
-        const modal = document.getElementById('add-role-modal');
-        if (modal) {
-            modal.style.display = 'flex';
-            return;
-        }
-        htmx.ajax('GET', '/settings/roles', { target: '#main-content', pushUrl: true });
-        return;
-    }
-    if (url) {
-        htmx.ajax('GET', url, { target: '#main-content', pushUrl: true });
+    if (openQuickActionTarget(action)) return;
+
+    const targetUrl = url || (QUICK_ACTION_TARGETS[action] && QUICK_ACTION_TARGETS[action].url);
+    if (targetUrl) {
+        window._pendingQuickAction = QUICK_ACTION_TARGETS[action] ? action : null;
+        htmx.ajax('GET', targetUrl, { target: '#main-content', pushUrl: true });
     }
 }
 window.handleQuickAction = handleQuickAction;
@@ -486,6 +429,34 @@ function updateDynamicQuickMenu() {
 }
 window.updateDynamicQuickMenu = updateDynamicQuickMenu;
 
+// Position Quick Create Menu relative to trigger button on desktop (CSS handles <= 768px)
+function positionQuickCreateMenu() {
+    const menu = document.getElementById("quick-create-menu");
+    if (!menu || !menu.classList.contains("show")) return;
+    if (window.innerWidth <= 768) {
+        menu.style.top = "";
+        menu.style.left = "";
+        menu.style.right = "";
+        menu.style.maxHeight = "";
+        menu.style.maxWidth = "";
+        return;
+    }
+    const btn = document.getElementById("quick-create-btn");
+    const sidebar = document.getElementById("sidebar");
+    if (!btn) return;
+    const rect = btn.getBoundingClientRect();
+    const isCollapsed = sidebar && sidebar.classList.contains("collapsed");
+    const topPos = isCollapsed ? Math.max(12, rect.top) : (rect.bottom + 4);
+    const leftPos = isCollapsed ? (rect.right + 8) : rect.left;
+    menu.style.top = topPos + "px";
+    menu.style.left = leftPos + "px";
+    menu.style.right = "auto";
+    menu.style.maxHeight = Math.max(180, window.innerHeight - topPos - 16) + "px";
+    menu.style.maxWidth = menu.classList.contains("dynamic-mode")
+        ? ""
+        : Math.max(240, window.innerWidth - leftPos - 16) + "px";
+}
+
 // Toggle QuickBooks "+ New" Quick Create Menu
 function toggleQuickCreateMenu(event) {
     if (event) {
@@ -497,7 +468,10 @@ function toggleQuickCreateMenu(event) {
     if (!menu) return;
     const isOpen = menu.classList.toggle("show");
     if (btn) btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    if (isOpen) positionQuickCreateMenu();
 }
+
+window.addEventListener("resize", positionQuickCreateMenu);
 
 function closeQuickCreateMenu() {
     const menu = document.getElementById("quick-create-menu");
@@ -508,7 +482,14 @@ function closeQuickCreateMenu() {
 }
 
 document.addEventListener("DOMContentLoaded", updateActiveNavLink);
-document.body.addEventListener("htmx:afterOnLoad", updateActiveNavLink);
+document.body.addEventListener("htmx:afterSettle", function (evt) {
+    updateActiveNavLink();
+    if (evt.detail.target && evt.detail.target.id === "main-content" && window._pendingQuickAction) {
+        const pending = window._pendingQuickAction;
+        window._pendingQuickAction = null;
+        openQuickActionTarget(pending);
+    }
+});
 document.body.addEventListener("htmx:historyRestore", updateActiveNavLink);
 document.body.addEventListener("htmx:afterSwap", function (evt) {
     if (evt.detail.target && evt.detail.target.id === "main-content") {
@@ -580,6 +561,7 @@ document.body.addEventListener('show-toast', function (evt) {
 
 // Global HTMX error handling
 document.body.addEventListener('htmx:responseError', function (evt) {
+    window._pendingQuickAction = null;
     const xhr = evt.detail && evt.detail.xhr;
     const status = xhr ? xhr.status : 0;
     let msg = 'Request failed';
@@ -592,6 +574,7 @@ document.body.addEventListener('htmx:responseError', function (evt) {
 });
 
 document.body.addEventListener('htmx:sendError', function () {
+    window._pendingQuickAction = null;
     showToast('Network error — unable to reach server.', 'error');
 });
 
@@ -852,7 +835,7 @@ function filterDropdown(input, isInitialOpen) {
         // Rapid debounce (60ms) with AbortController for background server fetch
         _dropdownSearchTimer = setTimeout(() => {
             _dropdownFetchAbortCtrl = new AbortController();
-            fetch('/items/search?q=' + encodeURIComponent(fetchQuery) + '&limit=40', {
+            fetch('/items/search?q=' + encodeURIComponent(fetchQuery) + '&limit=50', {
                 signal: _dropdownFetchAbortCtrl.signal
             })
                 .then(res => {

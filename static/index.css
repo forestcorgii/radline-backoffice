@@ -267,19 +267,21 @@ body {
 	transform: rotate(180deg);
 }
 
-/* QuickBooks Quick Create Popover Menu (Directly Below Quick Button) */
+/* QuickBooks Quick Create Popover Menu (Viewport-Fixed Portal) */
 .quick-create-menu {
 	display: none;
-	position: absolute;
-	top: calc(100% + 4px);
+	position: fixed;
+	top: 7.25rem;
 	left: 0.75rem;
 	width: 740px;
 	max-width: calc(100vw - 2rem);
+	max-height: calc(100vh - 2rem);
+	overflow-y: auto;
 	background: #ffffff;
 	border: 1px solid var(--border-color);
 	border-radius: 0.75rem;
 	box-shadow: 0 12px 32px -4px rgba(30, 35, 60, 0.16), 0 4px 12px -2px rgba(30, 35, 60, 0.06);
-	z-index: 100000;
+	z-index: 100001;
 	padding: 0.625rem 0.75rem 0.75rem;
 	animation: qbPopIn 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
@@ -718,7 +720,7 @@ body {
 		display: none !important;
 	}
 
-	.sidebar.collapsed .quick-create-menu {
+	.sidebar.collapsed ~ .quick-create-menu {
 		position: fixed;
 		left: 4.75rem;
 		top: 3.75rem;
@@ -787,11 +789,19 @@ body {
 
 	.quick-create-menu {
 		position: fixed;
-		top: 3.5rem;
-		left: 0.5rem;
-		right: 0.5rem;
+		top: 3.5rem !important;
+		left: 0.5rem !important;
+		right: 0.5rem !important;
 		width: auto !important;
 		max-width: calc(100vw - 1rem);
+		max-height: calc(100vh - 4.25rem);
+		overflow-y: auto;
+	}
+
+	.quick-create-menu.dynamic-mode {
+		left: auto !important;
+		right: 0.5rem !important;
+		width: min(260px, calc(100vw - 1rem)) !important;
 	}
 }
 
