@@ -97,7 +97,7 @@
                 </div>
                 <div class="sheet-form-row">
                     <label class="sheet-field-label">Requisitioner:</label>
-                    <input type="text" id="po_prepared_by" class="sheet-input-clean" value="{{ .PreparedBy }}" placeholder="Purchasing Officer" style="flex: 1;">
+                    <input type="text" id="po_prepared_by" class="sheet-input-clean" value="{{ .PreparedBy }}" placeholder="Purchasing Officer" style="flex: 1;" oninput="syncPOSigPreparedBy(this.value)">
                 </div>
             </div>
         </div>
@@ -194,12 +194,12 @@
             <div class="sig-block">
                 <div class="sig-line"></div>
                 <div class="sig-title">Prepared By</div>
-                <div class="sig-subtitle">Purchasing Officer</div>
+                <input type="text" id="po_sig_prepared_by" class="sig-input" value="{{ .PreparedBy }}" placeholder="Purchasing Officer">
             </div>
             <div class="sig-block">
                 <div class="sig-line"></div>
-                <div class="sig-title">Authorized Approval</div>
-                <div class="sig-subtitle">Operations / Managing Director</div>
+                <div class="sig-title">Approved By</div>
+                <input type="text" id="po_approved_by" class="sig-input" value="Operations / Managing Director" placeholder="Operations / Managing Director">
             </div>
             <div class="sig-block">
                 <div class="sig-line"></div>
@@ -508,6 +508,23 @@
     font-size: 0.6875rem;
     color: #64748b;
 }
+.sig-input {
+    width: 85%;
+    text-align: center;
+    font-size: 0.75rem;
+    color: #334155;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 0.25rem 0.4rem;
+    background: transparent;
+    box-sizing: border-box;
+    transition: border-color 0.15s, background-color 0.15s;
+}
+.sig-input:hover, .sig-input:focus {
+    border-color: #cbd5e1;
+    background: #ffffff;
+    outline: none;
+}
 
 @media print {
     body {
@@ -533,7 +550,7 @@
         border: none !important;
         padding: 1.5cm !important;
     }
-    .sheet-input-clean, .sheet-input-table, .sheet-textarea-clean {
+    .sheet-input-clean, .sheet-input-table, .sheet-textarea-clean, .sig-input {
         border: none !important;
         background: transparent !important;
         padding: 0 !important;
@@ -879,5 +896,10 @@ async function savePOForm() {
 
 // Initial calculation
 recalcPOSheet();
+
+function syncPOSigPreparedBy(val) {
+    const sigInput = document.getElementById('po_sig_prepared_by');
+    if (sigInput) sigInput.value = val;
+}
 </script>
 {{ end }}

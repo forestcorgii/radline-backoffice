@@ -94,7 +94,7 @@
                 </div>
                 <div class="sheet-form-row">
                     <label class="sheet-field-label">Prepared By:</label>
-                    <input type="text" id="quote_prepared_by" class="sheet-input-clean" value="{{ .PreparedBy }}" placeholder="Sales Representative" style="flex: 1;">
+                    <input type="text" id="quote_prepared_by" class="sheet-input-clean" value="{{ .PreparedBy }}" placeholder="Sales Representative" style="flex: 1;" oninput="syncQuoteSigPreparedBy(this.value)">
                 </div>
                 <div class="sheet-form-row">
                     <label class="sheet-field-label">Project / Ref:</label>
@@ -198,12 +198,12 @@
             <div class="sig-block">
                 <div class="sig-line"></div>
                 <div class="sig-title">Prepared By</div>
-                <div class="sig-subtitle" id="sig-prepared-name">Authorized Representative</div>
+                <input type="text" id="quote_sig_prepared_by" class="sig-input" value="{{ .PreparedBy }}" placeholder="Authorized Representative">
             </div>
             <div class="sig-block">
                 <div class="sig-line"></div>
                 <div class="sig-title">Approved By</div>
-                <div class="sig-subtitle">Management / Sales Head</div>
+                <input type="text" id="quote_approved_by" class="sig-input" value="Management / Sales Head" placeholder="Management / Sales Head">
             </div>
             <div class="sig-block">
                 <div class="sig-line"></div>
@@ -517,6 +517,23 @@
     font-size: 0.6875rem;
     color: #64748b;
 }
+.sig-input {
+    width: 85%;
+    text-align: center;
+    font-size: 0.75rem;
+    color: #334155;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 0.25rem 0.4rem;
+    background: transparent;
+    box-sizing: border-box;
+    transition: border-color 0.15s, background-color 0.15s;
+}
+.sig-input:hover, .sig-input:focus {
+    border-color: #cbd5e1;
+    background: #ffffff;
+    outline: none;
+}
 
 @media print {
     body {
@@ -542,7 +559,7 @@
         border: none !important;
         padding: 1.5cm !important;
     }
-    .sheet-input-clean, .sheet-input-table, .sheet-textarea-clean {
+    .sheet-input-clean, .sheet-input-table, .sheet-textarea-clean, .sig-input {
         border: none !important;
         background: transparent !important;
         padding: 0 !important;
@@ -752,5 +769,10 @@ window.resetQuotationForm = resetQuoteForm;
 
 // Initial calculation
 recalcQuoteSheet();
+
+function syncQuoteSigPreparedBy(val) {
+    const sigInput = document.getElementById('quote_sig_prepared_by');
+    if (sigInput) sigInput.value = val;
+}
 </script>
 {{ end }}
