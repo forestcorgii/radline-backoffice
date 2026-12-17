@@ -70,6 +70,199 @@ func checkStockAvailableTx(tx *db.TxConn, itemID int, uom string, reqQty float64
 	return nil
 }
 
+type receiptGroupKeyRow struct {
+	SingleID  int    `db:"single_id"`
+	DocType   string `db:"doc_type"`
+	DocNumber string `db:"doc_number"`
+}
+
+func resolveSalesViewMode(r *http.Request) string {
+	view := strings.TrimSpace(r.URL.Query().Get("view"))
+	if view == "receipts" || view == "lines" {
+		return view
+	}
+	if ctxUser := GetCurrentUser(r); ctxUser != nil {
+		if pref, err := db.GetUserPreference(ctxUser.User.ID, "radline_sales_view_mode"); err == nil && pref == "receipts" {
+			return "receipts"
+		}
+	}
+	return "lines"
+}
+
+func fetchSalesReceipts(whereClauses []string, args []interface{}, sort string, limit int) ([]models.SaleReceiptGroup, int, float64, float64, float64, error) {
+	whereSQL := ""
+	if len(whereClauses) > 0 {
+		whereSQL = " WHERE " + strings.Join(whereClauses, " AND ")
+	}
+
+	orderSQL := " ORDER BY MAX(s.doc_date) DESC, MAX(s.id) DESC"
+	switch sort {
+	case "date_asc":
+		orderSQL = " ORDER BY MAX(s.doc_date) ASC, MIN(s.id) ASC"
+	case "sales_desc":
+		orderSQL = " ORDER BY SUM(s.total_sales) DESC, MAX(s.id) DESC"
+	case "profit_desc":
+		orderSQL = " ORDER BY SUM(s.profit) DESC, MAX(s.id) DESC"
+	}
+
+	keyQuery := `
+		SELECT
+			CASE WHEN TRIM(COALESCE(s.doc_number, '')) = '' THEN s.id ELSE 0 END AS single_id,
+			s.doc_type,
+			COALESCE(s.doc_number, '') AS doc_number
+		FROM sales_details s
+		JOIN items i ON s.item_id = i.id
+	` + whereSQL + `
+		GROUP BY CASE WHEN TRIM(COALESCE(s.doc_number, '')) = '' THEN s.id ELSE 0 END, s.doc_type, COALESCE(s.doc_number, '')
+	` + orderSQL + ` LIMIT ?`
+
+	keyArgs := append(append([]interface{}{}, args...), limit)
+	var keyRows []receiptGroupKeyRow
+	if err := db.DB.Select(&keyRows, keyQuery, keyArgs...); err != nil {
+		return nil, 0, 0, 0, 0, err
+	}
+	if len(keyRows) == 0 {
+		return []models.SaleReceiptGroup{}, 0, 0, 0, 0, nil
+	}
+
+	var singleIDs []int
+	var pairClauses []string
+	var lineArgs []interface{}
+	for _, k := range keyRows {
+		if k.SingleID > 0 {
+			singleIDs = append(singleIDs, k.SingleID)
+		} else {
+			pairClauses = append(pairClauses, "(s.doc_type = ? AND COALESCE(s.doc_number, '') = ?)")
+			lineArgs = append(lineArgs, k.DocType, k.DocNumber)
+		}
+	}
+
+	var orParts []string
+	if len(singleIDs) > 0 {
+		placeholders := make([]string, len(singleIDs))
+		var idArgs []interface{}
+		for idx, id := range singleIDs {
+			placeholders[idx] = "?"
+			idArgs = append(idArgs, id)
+		}
+		orParts = append(orParts, "s.id IN ("+strings.Join(placeholders, ",")+")")
+		lineArgs = append(idArgs, lineArgs...)
+	}
+	if len(pairClauses) > 0 {
+		orParts = append(orParts, pairClauses...)
+	}
+
+	linesQuery := `
+		SELECT s.id, s.doc_type, s.doc_status, s.doc_date, COALESCE(s.doc_number, '') as doc_number,
+		       COALESCE(s.customer_name, '') as customer_name,
+		       COALESCE(s.tin_no, '') as tin_no,
+		       COALESCE(s.address, '') as address,
+		       s.supplier, s.item_id, s.qty,
+		       COALESCE(s.uom, '') as uom,
+		       s.price, s.total_sales, s.cost, s.total_cost,
+		       COALESCE(s.patong, 0.0) as patong,
+		       COALESCE(s.pos_charge, 0.0) as pos_charge,
+		       COALESCE(s.wt_2307, 0.0) as wt_2307,
+		       COALESCE(s.total_remit, 0.0) as total_remit,
+		       COALESCE(s.profit, 0.0) as profit,
+		       COALESCE(s.profit_margin, 0.0) as profit_margin,
+		       COALESCE(s.remarks, '') as remarks,
+		       COALESCE(s.ref_pl, '') as ref_pl,
+		       i.code as item_code, i.description as item_description
+		FROM sales_details s
+		JOIN items i ON s.item_id = i.id
+		WHERE ` + strings.Join(orParts, " OR ") + `
+		ORDER BY s.id ASC
+	`
+
+	var allLines []models.SalesDetailWithItem
+	if err := db.DB.Select(&allLines, linesQuery, lineArgs...); err != nil {
+		return nil, 0, 0, 0, 0, err
+	}
+
+	grouped := make(map[string][]models.SalesDetailWithItem)
+	for _, line := range allLines {
+		var mapKey string
+		if strings.TrimSpace(line.DocNumber) == "" {
+			mapKey = fmt.Sprintf("single:%d", line.ID)
+		} else {
+			mapKey = fmt.Sprintf("doc:%s:%s", line.DocType, line.DocNumber)
+		}
+		grouped[mapKey] = append(grouped[mapKey], line)
+	}
+
+	receipts := make([]models.SaleReceiptGroup, 0, len(keyRows))
+	var totalSalesSum, totalRemitSum, totalProfitSum float64
+	var totalLineCount int
+
+	for idx, k := range keyRows {
+		var mapKey string
+		if k.SingleID > 0 {
+			mapKey = fmt.Sprintf("single:%d", k.SingleID)
+		} else {
+			mapKey = fmt.Sprintf("doc:%s:%s", k.DocType, k.DocNumber)
+		}
+		lines := grouped[mapKey]
+		if len(lines) == 0 {
+			continue
+		}
+
+		first := lines[0]
+		grp := models.SaleReceiptGroup{
+			GroupKey:    fmt.Sprintf("r%d", idx),
+			FirstSaleID: first.ID,
+			DocType:     first.DocType,
+			DocNumber:   first.DocNumber,
+			DocStatus:   first.DocStatus,
+			DocDate:     first.DocDate,
+			Supplier:    first.Supplier,
+			ItemCount:   len(lines),
+			Lines:       lines,
+		}
+
+		for _, l := range lines {
+			if grp.CustomerName == "" && l.CustomerName != nil && strings.TrimSpace(*l.CustomerName) != "" {
+				grp.CustomerName = strings.TrimSpace(*l.CustomerName)
+			}
+			if grp.TINNo == "" && l.TINNo != nil && strings.TrimSpace(*l.TINNo) != "" {
+				grp.TINNo = strings.TrimSpace(*l.TINNo)
+			}
+			if grp.Address == "" && l.Address != nil && strings.TrimSpace(*l.Address) != "" {
+				grp.Address = strings.TrimSpace(*l.Address)
+			}
+			if l.DocStatus != grp.DocStatus {
+				grp.HasMixedStatus = true
+			}
+			grp.TotalSales += l.TotalSales
+			grp.TotalCost += l.TotalCost
+			grp.TotalPatong += l.Patong
+			grp.TotalPOSCharge += l.POSCharge
+			grp.TotalWT2307 += l.WT2307
+			grp.TotalRemit += l.TotalRemit
+			grp.TotalProfit += l.Profit
+		}
+
+		grp.TotalSales = domain.Round2(grp.TotalSales)
+		grp.TotalCost = domain.Round2(grp.TotalCost)
+		grp.TotalPatong = domain.Round2(grp.TotalPatong)
+		grp.TotalPOSCharge = domain.Round2(grp.TotalPOSCharge)
+		grp.TotalWT2307 = domain.Round2(grp.TotalWT2307)
+		grp.TotalRemit = domain.Round2(grp.TotalRemit)
+		grp.TotalProfit = domain.Round2(grp.TotalProfit)
+		if grp.TotalSales > 0 {
+			grp.ProfitMargin = domain.Round2((grp.TotalProfit / grp.TotalSales) * 100)
+		}
+
+		totalSalesSum += grp.TotalSales
+		totalRemitSum += grp.TotalRemit
+		totalProfitSum += grp.TotalProfit
+		totalLineCount += grp.ItemCount
+		receipts = append(receipts, grp)
+	}
+
+	return receipts, totalLineCount, domain.Round2(totalSalesSum), domain.Round2(totalRemitSum), domain.Round2(totalProfitSum), nil
+}
+
 // SalesHandler lists all sales records with search, filter, and sort
 func (app *App) SalesHandler(w http.ResponseWriter, r *http.Request) {
 	search := r.URL.Query().Get("search")
@@ -79,7 +272,8 @@ func (app *App) SalesHandler(w http.ResponseWriter, r *http.Request) {
 	endDateStr := r.URL.Query().Get("end_date")
 	datePreset := r.URL.Query().Get("date_preset")
 	sort := r.URL.Query().Get("sort") // date_desc, date_asc, sales_desc, profit_desc
-	isEdit := r.FormValue("is_edit") == "1" || r.URL.Query().Get("is_edit") == "1"
+	viewMode := resolveSalesViewMode(r)
+	isEdit := (r.FormValue("is_edit") == "1" || r.URL.Query().Get("is_edit") == "1") && viewMode != "receipts"
 
 	baseQuery := `
 		SELECT s.id, s.doc_type, s.doc_status, s.doc_date, s.doc_number,
@@ -134,32 +328,55 @@ func (app *App) SalesHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if len(whereClauses) > 0 {
-		baseQuery += " WHERE " + strings.Join(whereClauses, " AND ")
-	}
-
 	limit := GetLimitParam(r)
 
-	query := baseQuery
-	switch sort {
-	case "date_asc":
-		query += " ORDER BY s.doc_date ASC, s.id ASC"
-	case "sales_desc":
-		query += " ORDER BY s.total_sales DESC"
-	case "profit_desc":
-		query += " ORDER BY s.profit DESC"
-	default: // date_desc or empty
-		query += " ORDER BY s.doc_date DESC, s.id DESC"
-	}
-	query += " LIMIT ?"
-	selectArgs := append(args, limit)
-
 	var sales []models.SalesDetailWithItem
-	err := db.DB.Select(&sales, query, selectArgs...)
-	if err != nil {
-		log.Printf("ERROR: SalesHandler failed to fetch sales: %v", err)
-		http.Error(w, "Failed to load sales records", http.StatusInternalServerError)
-		return
+	var receipts []models.SaleReceiptGroup
+	var totalLineCount int
+	var totalSalesSum, totalRemitSum, totalProfitSum float64
+
+	if viewMode == "receipts" {
+		var err error
+		receipts, totalLineCount, totalSalesSum, totalRemitSum, totalProfitSum, err = fetchSalesReceipts(whereClauses, args, sort, limit)
+		if err != nil {
+			log.Printf("ERROR: SalesHandler failed to fetch sales receipts: %v", err)
+			http.Error(w, "Failed to load sales receipts", http.StatusInternalServerError)
+			return
+		}
+	} else {
+		if len(whereClauses) > 0 {
+			baseQuery += " WHERE " + strings.Join(whereClauses, " AND ")
+		}
+
+		query := baseQuery
+		switch sort {
+		case "date_asc":
+			query += " ORDER BY s.doc_date ASC, s.id ASC"
+		case "sales_desc":
+			query += " ORDER BY s.total_sales DESC"
+		case "profit_desc":
+			query += " ORDER BY s.profit DESC"
+		default: // date_desc or empty
+			query += " ORDER BY s.doc_date DESC, s.id DESC"
+		}
+		query += " LIMIT ?"
+		selectArgs := append(args, limit)
+
+		if err := db.DB.Select(&sales, query, selectArgs...); err != nil {
+			log.Printf("ERROR: SalesHandler failed to fetch sales: %v", err)
+			http.Error(w, "Failed to load sales records", http.StatusInternalServerError)
+			return
+		}
+
+		for _, s := range sales {
+			totalSalesSum += s.TotalSales
+			totalRemitSum += s.TotalRemit
+			totalProfitSum += s.Profit
+		}
+		totalSalesSum = domain.Round2(totalSalesSum)
+		totalRemitSum = domain.Round2(totalRemitSum)
+		totalProfitSum = domain.Round2(totalProfitSum)
+		totalLineCount = len(sales)
 	}
 
 	var items []models.Item
@@ -169,16 +386,6 @@ func (app *App) SalesHandler(w http.ResponseWriter, r *http.Request) {
 		_ = db.DB.Select(&items, "SELECT id, code, description, default_uom FROM items ORDER BY description ASC LIMIT 25")
 	}
 
-	var totalSalesSum, totalRemitSum, totalProfitSum float64
-	for _, s := range sales {
-		totalSalesSum += s.TotalSales
-		totalRemitSum += s.TotalRemit
-		totalProfitSum += s.Profit
-	}
-	totalSalesSum = domain.Round2(totalSalesSum)
-	totalRemitSum = domain.Round2(totalRemitSum)
-	totalProfitSum = domain.Round2(totalProfitSum)
-
 	var uoms []models.Uom
 	_ = db.DB.Select(&uoms, "SELECT id, code FROM uoms ORDER BY code ASC")
 
@@ -186,6 +393,9 @@ func (app *App) SalesHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("HX-Request") == "true" && target != "main-content" && target != "#main-content" && target != "" {
 		data := struct {
 			Sales          []models.SalesDetailWithItem
+			Receipts       []models.SaleReceiptGroup
+			ViewMode       string
+			TotalLineCount int
 			IsEdit         bool
 			Items          []models.Item
 			Uoms           []models.Uom
@@ -198,6 +408,9 @@ func (app *App) SalesHandler(w http.ResponseWriter, r *http.Request) {
 			TotalProfitSum float64
 		}{
 			Sales:          sales,
+			Receipts:       receipts,
+			ViewMode:       viewMode,
+			TotalLineCount: totalLineCount,
 			IsEdit:         isEdit,
 			Items:          items,
 			Uoms:           uoms,
@@ -213,6 +426,9 @@ func (app *App) SalesHandler(w http.ResponseWriter, r *http.Request) {
 	} else {
 		data := struct {
 			Sales          []models.SalesDetailWithItem
+			Receipts       []models.SaleReceiptGroup
+			ViewMode       string
+			TotalLineCount int
 			IsEdit         bool
 			Items          []models.Item
 			Uoms           []models.Uom
@@ -230,11 +446,14 @@ func (app *App) SalesHandler(w http.ResponseWriter, r *http.Request) {
 			TotalRemitSum  float64
 			TotalProfitSum float64
 		}{
-			Sales:     sales,
-			IsEdit:    isEdit,
-			Items:     items,
-			Uoms:      uoms,
-			Suppliers: GetActiveSupplierCodes(),
+			Sales:          sales,
+			Receipts:       receipts,
+			ViewMode:       viewMode,
+			TotalLineCount: totalLineCount,
+			IsEdit:         isEdit,
+			Items:          items,
+			Uoms:           uoms,
+			Suppliers:      GetActiveSupplierCodes(),
 			SalesRowData: map[string]interface{}{
 				"Items": items,
 				"Uoms":  []models.Uom{},

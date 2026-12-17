@@ -113,6 +113,32 @@ type SalesDetailWithItem struct {
 	Description string `db:"item_description"`
 }
 
+// SaleReceiptGroup represents a sales document grouped by DocType + DocNumber
+// (or a single SalesDetailWithItem when DocNumber is blank) for Receipt View.
+type SaleReceiptGroup struct {
+	GroupKey       string
+	FirstSaleID    int
+	DocType        string
+	DocNumber      string
+	DocStatus      string
+	HasMixedStatus bool
+	DocDate        time.Time
+	CustomerName   string
+	TINNo          string
+	Address        string
+	Supplier       string
+	ItemCount      int
+	TotalSales     float64
+	TotalCost      float64
+	TotalPatong    float64
+	TotalPOSCharge float64
+	TotalWT2307    float64
+	TotalRemit     float64
+	TotalProfit    float64
+	ProfitMargin   float64
+	Lines          []SalesDetailWithItem
+}
+
 type InventoryAdjustment struct {
 	ID            int       `db:"id"`
 	AdjustmentID  *int      `db:"adjustment_id"`

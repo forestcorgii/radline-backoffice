@@ -135,7 +135,18 @@
         style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.875rem; padding-bottom: 0.625rem; border-bottom: 1px solid hsl(var(--border) / 0.8);">
         <h3 style="font-size: 1rem; font-weight: 700; margin: 0; color: var(--text-main);">Sales Logs</h3>
         <div style="display: flex; gap: 0.5rem; align-items: center;">
+            <div class="view-mode-segmented" role="group" aria-label="Sales view mode">
+                <button type="button" class="view-mode-btn {{ if ne .ViewMode "receipts" }}active{{ end }}"
+                    data-view-mode="lines" onclick="setSalesViewMode('lines')" title="Show individual line items">
+                    Line Items
+                </button>
+                <button type="button" class="view-mode-btn {{ if eq .ViewMode "receipts" }}active{{ end }}"
+                    data-view-mode="receipts" onclick="setSalesViewMode('receipts')" title="Group by receipt (Doc Type + Doc Number)">
+                    Receipts
+                </button>
+            </div>
             <button type="button" id="edit-mode-btn" class="btn btn-secondary btn-sm" onclick="toggleSalesEditMode()"
+                style="{{ if eq .ViewMode "receipts" }}display: none;{{ end }}"
                 title="Toggle Edit Mode for Sales Rows">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round">
@@ -292,6 +303,7 @@
     <form id="sales-filter-form" style="display: contents;" onsubmit="return false;"
         hx-indicator="#sales-loading-indicator">
         <input type="hidden" name="is_edit" id="is_edit_input" value="0">
+        <input type="hidden" name="view" id="sales_view_input" value="{{ if .ViewMode }}{{ .ViewMode }}{{ else }}lines{{ end }}">
 
         <div class="search-filter-bar">
             <div class="listview-search-row">
@@ -741,6 +753,60 @@
         const form = document.getElementById('sales-filter-form');
         if (form && typeof htmx !== 'undefined') {
             htmx.ajax('GET', '/sales', { target: '#sales-results', values: htmx.values(form), source: form });
+        }
+    };
+
+    window.setSalesViewMode = function (mode) {
+        const validMode = mode === 'receipts' ? 'receipts' : 'lines';
+        const viewInput = document.getElementById('sales_view_input');
+        if (!viewInput || viewInput.value === validMode) return;
+        viewInput.value = validMode;
+
+        document.querySelectorAll('.view-mode-btn[data-view-mode]').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-view-mode') === validMode);
+        });
+
+        const editBtn = document.getElementById('edit-mode-btn');
+        const editInput = document.getElementById('is_edit_input');
+        const editBtnText = document.getElementById('edit-mode-btn-text');
+        if (validMode === 'receipts') {
+            if (editInput) editInput.value = '0';
+            if (editBtn) {
+                editBtn.style.display = 'none';
+                editBtn.classList.remove('btn-primary');
+                editBtn.classList.add('btn-secondary');
+            }
+            if (editBtnText) editBtnText.textContent = 'Edit';
+        } else if (editBtn) {
+            editBtn.style.display = '';
+        }
+
+        const loadingText = document.getElementById('sales-loading-text');
+        if (loadingText) {
+            loadingText.textContent = validMode === 'receipts' ? 'Grouping sales into receipts...' : 'Loading line items...';
+        }
+
+        if (typeof window.saveRadlinePreference === 'function') {
+            window.saveRadlinePreference('radline_sales_view_mode', validMode, false);
+        } else {
+            try { localStorage.setItem('radline_sales_view_mode', validMode); } catch (e) {}
+        }
+
+        const form = document.getElementById('sales-filter-form');
+        if (form && typeof htmx !== 'undefined') {
+            htmx.ajax('GET', '/sales', { target: '#sales-results', values: htmx.values(form), source: form });
+        }
+    };
+
+    window.toggleReceiptDrawer = function (groupKey) {
+        const drawer = document.getElementById('receipt-drawer-' + groupKey);
+        const btn = document.getElementById('receipt-expand-btn-' + groupKey);
+        if (!drawer) return;
+        const isOpen = drawer.style.display === 'table-row';
+        drawer.style.display = isOpen ? 'none' : 'table-row';
+        if (btn) {
+            btn.classList.toggle('is-open', !isOpen);
+            btn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
         }
     };
 

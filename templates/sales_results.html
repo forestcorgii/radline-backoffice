@@ -1,7 +1,11 @@
 {{ define "sales_results.html" }}
 <div class="listview-summary-bar">
     <div class="listview-summary-count">
+        {{ if eq .ViewMode "receipts" }}
+        <span>Showing <strong>{{ len .Receipts }}</strong> receipts ({{ .TotalLineCount }} items)</span>
+        {{ else }}
         <span>Showing <strong>{{ len .Sales }}</strong> sales records</span>
+        {{ end }}
     </div>
     <div class="listview-summary-metrics">
         <span class="summary-pill">Total Sales: <strong>₱{{ money .TotalSalesSum }}</strong></span>
@@ -9,6 +13,31 @@
         <span class="summary-pill summary-pill-success">Net Profit: <strong>₱{{ money .TotalProfitSum }}</strong></span>
     </div>
 </div>
+{{ if eq .ViewMode "receipts" }}
+<div class="table-container">
+    <table class="sales-receipts-table" id="sales-receipts-table">
+        <thead>
+            <tr>
+                <th class="sticky-col-1" data-col="expand" style="width: 44px;"></th>
+                <th data-col="doc_status">Status</th>
+                <th data-col="doc_date">Date</th>
+                <th data-col="doc_type_number">Doc Type / Number</th>
+                <th data-col="customer_name">Customer Name</th>
+                <th data-col="supplier">Supplier</th>
+                <th class="num" data-col="item_count">Items</th>
+                <th class="num" data-col="total_sales">Subtotal</th>
+                <th class="num" data-col="deductions" title="Patong / POS / WT 2307">Deductions</th>
+                <th class="num" data-col="total_remit">Total Remit</th>
+                <th class="num" data-col="profit">Profit</th>
+                <th data-col="actions">Actions</th>
+            </tr>
+        </thead>
+        <tbody id="sales-receipts-tbody">
+            {{ template "sales_receipt_rows.html" . }}
+        </tbody>
+    </table>
+</div>
+{{ else }}
 <div class="table-container">
     <div class="table table-scroll-lg sales-log-table" id="sales-log-table">
         <div class="thead">
@@ -39,4 +68,5 @@
         </div>
     </div>
 </div>
+{{ end }}
 {{ end }}

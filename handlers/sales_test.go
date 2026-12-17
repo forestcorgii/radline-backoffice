@@ -20,17 +20,17 @@ func parseSalesTemplatesForTest() map[string]*template.Template {
 	pages := []string{"sales.html"}
 	for _, page := range pages {
 		t := template.New(page).Funcs(funcMap)
-		files := []string{"../templates/base.html", "../templates/" + page, "../templates/sales_rows.html", "../templates/sale_item_row.html", "../templates/sales_results.html", "../templates/item_select.html", "../templates/uom_select.html", "../templates/sale_row.html", "../templates/sale_edit_row.html"}
+		files := []string{"../templates/base.html", "../templates/" + page, "../templates/sales_rows.html", "../templates/sales_receipt_rows.html", "../templates/sale_item_row.html", "../templates/sales_results.html", "../templates/item_select.html", "../templates/uom_select.html", "../templates/sale_row.html", "../templates/sale_edit_row.html"}
 		t = template.Must(t.ParseFiles(files...))
 		templates[page] = t
 	}
 
-	fragments := []string{"sales_results.html", "sales_rows.html", "sale_row.html", "sale_edit_row.html", "sale_item_row.html", "sale_receipt_modal.html"}
+	fragments := []string{"sales_results.html", "sales_rows.html", "sales_receipt_rows.html", "sale_row.html", "sale_edit_row.html", "sale_item_row.html", "sale_receipt_modal.html"}
 	for _, frag := range fragments {
 		t := template.New(frag).Funcs(funcMap)
 		files := []string{"../templates/" + frag}
 		if frag == "sales_results.html" {
-			files = append(files, "../templates/sales_rows.html", "../templates/sale_row.html", "../templates/sale_edit_row.html")
+			files = append(files, "../templates/sales_rows.html", "../templates/sales_receipt_rows.html", "../templates/sale_row.html", "../templates/sale_edit_row.html")
 		} else if frag == "sales_rows.html" {
 			files = append(files, "../templates/sale_row.html", "../templates/sale_edit_row.html")
 		}
@@ -298,6 +298,60 @@ func TestSaleReceiptModalHandler(t *testing.T) {
 	app.SaleReceiptModalHandler(wNotFound, reqNotFound)
 	if wNotFound.Code != http.StatusNotFound {
 		t.Errorf("Expected 404 Not Found, got %d", wNotFound.Code)
+	}
+}
+
+func TestSalesReceiptViewGrouping(t *testing.T) {
+	setupIsolatedTestDB(t)
+	itemID := seedSalesTestFixture(t)
+
+	// Add a second line item to the same SI-TEST-1 receipt
+	if _, err := db.DB.Exec(`
+		INSERT INTO sales_details (doc_type, doc_status, doc_date, doc_number, customer_name, tin_no, address, supplier, item_id, qty, uom, price, total_sales, cost, total_cost, patong, pos_charge, wt_2307, total_remit, profit, profit_margin, remarks)
+		VALUES ('SI', 'Posted', '2026-01-10', 'SI-TEST-1', 'Test Customer', '123-456', 'Manila', 'ASCD', ?, 1, 'PCS', 140.0, 140.0, 100.0, 100.0, 0, 0, 0, 140.0, 40.0, 28.57, 'Second line')
+	`, itemID); err != nil {
+		t.Fatalf("Failed to seed second line for SI-TEST-1: %v", err)
+	}
+
+	// Add two rows with blank doc_number (must stay individual, not merged)
+	if _, err := db.DB.Exec(`
+		INSERT INTO sales_details (doc_type, doc_status, doc_date, doc_number, customer_name, tin_no, address, supplier, item_id, qty, uom, price, total_sales, cost, total_cost, patong, pos_charge, wt_2307, total_remit, profit, profit_margin, remarks)
+		VALUES
+		('DR', 'Active', '2026-01-11', '', 'Walk-in A', '', '', 'ASCD', ?, 1, 'PCS', 150.0, 150.0, 100.0, 100.0, 0, 0, 0, 150.0, 50.0, 33.33, ''),
+		('DR', 'Active', '2026-01-12', '', 'Walk-in B', '', '', 'ASCD', ?, 1, 'PCS', 160.0, 160.0, 100.0, 100.0, 0, 0, 0, 160.0, 60.0, 37.50, '')
+	`, itemID, itemID); err != nil {
+		t.Fatalf("Failed to seed blank doc_number rows: %v", err)
+	}
+
+	app := &App{
+		Templates: parseSalesTemplatesForTest(),
+	}
+
+	req := httptest.NewRequest("GET", "/sales?view=receipts", nil)
+	req.Header.Set("HX-Request", "true")
+	req.Header.Set("HX-Target", "sales-results")
+	w := httptest.NewRecorder()
+
+	app.SalesHandler(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("Expected 200 OK, got %d. Body: %s", w.Code, w.Body.String())
+	}
+
+	body := w.Body.String()
+	for _, expected := range []string{
+		"sales-receipts-table",
+		"Showing <strong>3</strong> receipts (4 items)",
+		"SI-TEST-1",
+		"2 items",
+		"₱400.00",
+		"Walk-in A",
+		"Walk-in B",
+		"Second line",
+	} {
+		if !strings.Contains(body, expected) {
+			t.Errorf("Expected %q in receipt view output, got:\n%s", expected, body)
+		}
 	}
 }
 

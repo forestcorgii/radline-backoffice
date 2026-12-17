@@ -336,7 +336,7 @@ func parseTemplates() map[string]*template.Template {
 		} else if page == "stock_adjustments.html" {
 			files = append(files, "templates/adjustment_rows.html", "templates/item_select.html", "templates/adjustment_item_row.html", "templates/adjust_stock_form.html")
 		} else if page == "sales.html" {
-			files = append(files, "templates/sales_rows.html", "templates/sale_item_row.html", "templates/sales_results.html", "templates/item_select.html", "templates/uom_select.html", "templates/sale_row.html", "templates/sale_edit_row.html")
+			files = append(files, "templates/sales_rows.html", "templates/sales_receipt_rows.html", "templates/sale_item_row.html", "templates/sales_results.html", "templates/item_select.html", "templates/uom_select.html", "templates/sale_row.html", "templates/sale_edit_row.html")
 		} else if page == "item_new.html" {
 			files = append(files, "templates/brand_select.html", "templates/category_select.html", "templates/uom_select.html")
 		} else if page == "sales_new.html" {
@@ -370,7 +370,7 @@ func parseTemplates() map[string]*template.Template {
 		"item_row.html", "item_rows.html", "item_edit_modal.html",
 		"customer_row.html", "customer_rows.html", "customer_edit_row.html", "customers_results.html",
 		"supplier_row.html", "supplier_rows.html", "supplier_edit_row.html", "suppliers_results.html", "supplier_select.html",
-		"receiving_rows.html", "adjustment_rows.html", "sales_rows.html", "inventory_stock_rows.html",
+		"receiving_rows.html", "adjustment_rows.html", "sales_rows.html", "sales_receipt_rows.html", "inventory_stock_rows.html",
 		"brand_select.html", "category_select.html", "item_select.html",
 		"sale_item_row.html", "receiving_item_row.html", "adjustment_item_row.html",
 		"receive_stock_form.html", "adjust_stock_form.html",
@@ -405,7 +405,7 @@ func parseTemplates() map[string]*template.Template {
 		} else if frag == "sales_rows.html" {
 			files = append(files, "templates/sale_row.html", "templates/sale_edit_row.html")
 		} else if frag == "sales_results.html" {
-			files = append(files, "templates/sales_rows.html", "templates/sale_row.html", "templates/sale_edit_row.html")
+			files = append(files, "templates/sales_rows.html", "templates/sales_receipt_rows.html", "templates/sale_row.html", "templates/sale_edit_row.html")
 		} else if frag == "monthly_inventory_results.html" {
 			files = append(files, "templates/monthly_inventory_rows.html")
 		} else if frag == "receiving_logs_results.html" {

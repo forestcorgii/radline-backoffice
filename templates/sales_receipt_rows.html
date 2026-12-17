@@ -1,0 +1,142 @@
+{{ define "sales_receipt_rows.html" }}
+{{ range .Receipts }}
+<tr class="receipt-summary-row" id="receipt-group-{{ .GroupKey }}">
+    <td class="sticky-col-1" data-col="expand" style="text-align: center;">
+        <button type="button" class="receipt-expand-btn" id="receipt-expand-btn-{{ .GroupKey }}"
+            onclick="toggleReceiptDrawer('{{ .GroupKey }}')"
+            aria-expanded="false" aria-controls="receipt-drawer-{{ .GroupKey }}"
+            title="Expand / collapse receipt line items">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+        </button>
+    </td>
+    <td data-col="doc_status">
+        <span class="badge {{ if or (eq .DocStatus "Posted") (eq .DocStatus "POSTED") }}badge-success{{ else if or (eq .DocStatus "Cancelled/Return") (eq .DocStatus "CANCELLED/RETURN") }}badge-danger{{ else }}badge-primary{{ end }}">{{ .DocStatus }}</span>
+        {{ if .HasMixedStatus }}<span class="badge badge-warning" title="Line items in this receipt have mixed statuses" style="margin-left: 0.25rem;">Mixed</span>{{ end }}
+    </td>
+    <td data-col="doc_date">{{ .DocDate.Format "2006-01-02" }}</td>
+    <td data-col="doc_type_number">
+        <span class="badge badge-secondary">{{ .DocType }}</span>
+        {{ if .DocNumber }}
+        <a href="javascript:void(0)"
+           hx-get="/sales/receipt/{{ .FirstSaleID }}"
+           hx-target="#sale-receipt-modal-body"
+           hx-swap="innerHTML"
+           hx-on::after-request="if(event.detail.successful) openSaleReceiptModal()"
+           style="color: var(--primary-color); font-weight: 600; text-decoration: none; cursor: pointer;"
+           onmouseover="this.style.textDecoration='underline'"
+           onmouseout="this.style.textDecoration='none'"
+           title="View Sales Receipt ({{ .DocNumber }})">{{ .DocNumber }}</a>
+        {{ else }}
+        <span style="color: var(--text-muted); font-style: italic;">No Doc #</span>
+        {{ end }}
+    </td>
+    <td data-col="customer_name" title="{{ if .TINNo }}TIN: {{ .TINNo }}{{ end }}{{ if and .TINNo .Address }} · {{ end }}{{ .Address }}">
+        {{ if .CustomerName }}{{ .CustomerName }}{{ else }}—{{ end }}
+    </td>
+    <td data-col="supplier">
+        <span class="badge {{ if or (eq .Supplier "ASCD") (eq .Supplier "ascd") }}badge-success{{ else if or (eq .Supplier "RENOWN") (eq .Supplier "Renown") }}badge-primary{{ else }}badge-warning{{ end }}">{{ .Supplier }}</span>
+    </td>
+    <td class="num" data-col="item_count">
+        <button type="button" class="receipt-items-pill" onclick="toggleReceiptDrawer('{{ .GroupKey }}')" title="Toggle line items">
+            {{ .ItemCount }} {{ if eq .ItemCount 1 }}item{{ else }}items{{ end }}
+        </button>
+    </td>
+    <td class="num text-success" data-col="total_sales" style="font-weight: 600;">₱{{ money .TotalSales }}</td>
+    <td class="num" data-col="deductions">
+        {{ if or (ne .TotalPatong 0.0) (ne .TotalPOSCharge 0.0) (ne .TotalWT2307 0.0) }}
+        <div style="display: flex; flex-direction: column; gap: 1px; font-size: 0.6875rem; line-height: 1.15; color: var(--text-muted); align-items: flex-end;">
+            {{ if ne .TotalPatong 0.0 }}<span title="Patong">P: ₱{{ money .TotalPatong }}</span>{{ end }}
+            {{ if ne .TotalPOSCharge 0.0 }}<span title="POS Charge">C: ₱{{ money .TotalPOSCharge }}</span>{{ end }}
+            {{ if ne .TotalWT2307 0.0 }}<span title="WT 2307">W: ₱{{ money .TotalWT2307 }}</span>{{ end }}
+        </div>
+        {{ else }}—{{ end }}
+    </td>
+    <td class="num text-primary" data-col="total_remit" style="font-weight: 600;">₱{{ money .TotalRemit }}</td>
+    <td class="num text-success" data-col="profit" style="font-weight: 600;">₱{{ money .TotalProfit }} ({{ printf "%.2f" .ProfitMargin }}%)</td>
+    <td data-col="actions">
+        <div class="actions-cell">
+            <button type="button" class="btn-table-action"
+                hx-get="/sales/receipt/{{ .FirstSaleID }}"
+                hx-target="#sale-receipt-modal-body"
+                hx-swap="innerHTML"
+                hx-on::after-request="if(event.detail.successful) openSaleReceiptModal()"
+                title="Open Full Receipt Modal">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                </svg>
+            </button>
+        </div>
+    </td>
+</tr>
+<tr class="receipt-lines-drawer" id="receipt-drawer-{{ .GroupKey }}" style="display: none;">
+    <td colspan="12" style="padding: 0;">
+        <div class="receipt-drawer-inner">
+            <table class="receipt-drawer-table">
+                <thead>
+                    <tr>
+                        <th style="width: 36px; text-align: center;">#</th>
+                        <th style="width: 110px;">Item Code</th>
+                        <th>Item Description</th>
+                        <th style="width: 80px;">Status</th>
+                        <th style="width: 70px; text-align: right;">Qty</th>
+                        <th style="width: 65px;">UOM</th>
+                        <th style="width: 100px; text-align: right;">Unit Price</th>
+                        <th style="width: 110px; text-align: right;">Total Sales</th>
+                        <th style="width: 110px; text-align: right;">Deductions</th>
+                        <th style="width: 110px; text-align: right;">Total Remit</th>
+                        <th style="width: 120px; text-align: right;">Profit</th>
+                        <th>Remarks</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{ range $i, $line := .Lines }}
+                    <tr>
+                        <td style="text-align: center; color: var(--text-muted);">{{ add $i 1 }}</td>
+                        <td style="font-family: monospace; font-size: 0.75rem; color: var(--text-muted);">{{ $line.ItemCode }}</td>
+                        <td style="font-weight: 500;">{{ $line.Description }}</td>
+                        <td>
+                            <span class="badge {{ if or (eq $line.DocStatus "Posted") (eq $line.DocStatus "POSTED") }}badge-success{{ else if or (eq $line.DocStatus "Cancelled/Return") (eq $line.DocStatus "CANCELLED/RETURN") }}badge-danger{{ else }}badge-primary{{ end }}">{{ $line.DocStatus }}</span>
+                        </td>
+                        <td class="num" style="font-weight: 600;">{{ $line.Qty }}</td>
+                        <td>{{ $line.UOM }}</td>
+                        <td class="num">₱{{ money $line.Price }}</td>
+                        <td class="num text-success" style="font-weight: 600;">₱{{ money $line.TotalSales }}</td>
+                        <td class="num">
+                            {{ if or (ne $line.Patong 0.0) (ne $line.POSCharge 0.0) (ne $line.WT2307 0.0) }}
+                            <span style="font-size: 0.75rem; color: var(--text-muted);">
+                                {{ if ne $line.Patong 0.0 }}P:₱{{ money $line.Patong }} {{ end }}
+                                {{ if ne $line.POSCharge 0.0 }}C:₱{{ money $line.POSCharge }} {{ end }}
+                                {{ if ne $line.WT2307 0.0 }}W:₱{{ money $line.WT2307 }}{{ end }}
+                            </span>
+                            {{ else }}—{{ end }}
+                        </td>
+                        <td class="num text-primary" style="font-weight: 600;">₱{{ money $line.TotalRemit }}</td>
+                        <td class="num text-success" style="font-weight: 600;">₱{{ money $line.Profit }} ({{ printf "%.2f" $line.ProfitMargin }}%)</td>
+                        <td style="color: var(--text-muted);">{{ if $line.Remarks }}{{ $line.Remarks }}{{ else }}—{{ end }}</td>
+                    </tr>
+                    {{ end }}
+                </tbody>
+            </table>
+        </div>
+    </td>
+</tr>
+{{ else }}
+<tr>
+    <td colspan="12" style="border: none; padding: 0;">
+        <div class="table-empty-state">
+            <div class="table-empty-state-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            </div>
+            <div class="table-empty-state-title">No sales receipts found</div>
+            <div class="table-empty-state-desc">Try adjusting your date range, supplier filter, or search query.</div>
+        </div>
+    </td>
+</tr>
+{{ end }}
+{{ end }}

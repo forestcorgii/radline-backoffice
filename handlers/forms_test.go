@@ -266,6 +266,7 @@ func TestForms_SalesReceiptSaveAndReflectsInSales(t *testing.T) {
 		"../templates/base.html",
 		"../templates/sales.html",
 		"../templates/sales_rows.html",
+		"../templates/sales_receipt_rows.html",
 		"../templates/sale_item_row.html",
 		"../templates/sales_results.html",
 		"../templates/item_select.html",

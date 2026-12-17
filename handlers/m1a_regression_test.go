@@ -36,7 +36,7 @@ func parseM1aTemplatesForTest(t *testing.T) map[string]*template.Template {
 	parsePage("receiving_logs.html", "../templates/receiving_rows.html", "../templates/receiving_logs_results.html", "../templates/receiving_log_row.html", "../templates/receiving_item_row.html", "../templates/receive_stock_form.html", "../templates/item_select.html")
 	parsePage("adjustment_logs.html", "../templates/adjustment_rows.html", "../templates/adjustment_item_row.html", "../templates/adjust_stock_form.html")
 	parsePage("activity_logs.html", "../templates/activity_logs_results.html")
-	parsePage("sales.html", "../templates/sales_rows.html", "../templates/sale_item_row.html", "../templates/sales_results.html", "../templates/item_select.html", "../templates/uom_select.html", "../templates/sale_row.html", "../templates/sale_edit_row.html")
+	parsePage("sales.html", "../templates/sales_rows.html", "../templates/sales_receipt_rows.html", "../templates/sale_item_row.html", "../templates/sales_results.html", "../templates/item_select.html", "../templates/uom_select.html", "../templates/sale_row.html", "../templates/sale_edit_row.html")
 
 	parseFrag("item_row.html")
 	parseFrag("item_edit_modal.html")
@@ -53,7 +53,7 @@ func parseM1aTemplatesForTest(t *testing.T) map[string]*template.Template {
 	parseFrag("sale_row.html")
 	parseFrag("sale_edit_row.html")
 	parseFrag("sale_item_row.html")
-	parseFrag("sales_results.html", "../templates/sales_rows.html", "../templates/sale_row.html", "../templates/sale_edit_row.html")
+	parseFrag("sales_results.html", "../templates/sales_rows.html", "../templates/sales_receipt_rows.html", "../templates/sale_row.html", "../templates/sale_edit_row.html")
 
 	return templates
 }
