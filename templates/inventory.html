@@ -96,17 +96,25 @@
 
     <form style="display: contents;" onsubmit="return false;" hx-indicator="#inventory-loading-indicator">
         <div class="search-filter-bar">
-            <div class="flex-grow" data-filter="search">
-                <div class="listview-search-wrap">
-                    <span class="listview-search-icon">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                    </span>
-                    <input type="text" name="search" placeholder="Search by item description..." hx-get="/inventory/stock"
-                        hx-trigger="keyup changed delay:300ms, search" hx-target="#inventory-stock-results"
-                        hx-include="closest form" hx-indicator="#inventory-loading-indicator" class="form-input">
-                    <button type="button" class="listview-search-clear" onclick="clearListSearch(this)" title="Clear search">&times;</button>
+            <div class="listview-search-row">
+                <div class="flex-grow" data-filter="search">
+                    <div class="listview-search-wrap">
+                        <span class="listview-search-icon">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                        </span>
+                        <input type="text" name="search" placeholder="Search by item description..." hx-get="/inventory/stock"
+                            hx-trigger="keyup changed delay:300ms, search" hx-target="#inventory-stock-results"
+                            hx-include="closest form" hx-indicator="#inventory-loading-indicator" class="form-input">
+                        <button type="button" class="listview-search-clear" onclick="clearListSearch(this)" title="Clear search">&times;</button>
+                    </div>
                 </div>
+                <button type="button" class="btn btn-secondary mobile-filter-toggle-btn" onclick="toggleMobileFilters(this)" aria-expanded="false">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                    <span>Filters</span>
+                    <span class="filter-active-badge" data-count="0"></span>
+                </button>
             </div>
+            <div class="filter-collapsible-group">
             <div class="filter-item" data-filter="stock_filter" style="width: 8.5rem;">
                 <select name="stock_filter" class="form-input" title="Stock Filter" hx-get="/inventory/stock"
                     hx-target="#inventory-stock-results" hx-include="closest form" hx-trigger="change"
@@ -127,6 +135,10 @@
                     <option value="200">200 rows</option>
                     <option value="500">500 rows</option>
                 </select>
+            </div>
+                <div class="filter-collapsible-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="resetListFilters(this)">Reset Filters</button>
+                </div>
             </div>
         </div>
 

@@ -102,16 +102,24 @@
 
     <form style="display: contents;" onsubmit="return false;" hx-indicator="#uom-settings-loading-indicator">
         <div class="search-filter-bar">
-            <div class="flex-grow">
-                <label style="margin-bottom: 0.25rem; font-size: 0.75rem; font-weight: 500; color: var(--text-muted); display: block;">Search</label>
-                <input type="text" name="search" placeholder="Search rules by item or UOM..."
-                       hx-get="/uom-settings"
-                       hx-trigger="keyup changed delay:300ms, search"
-                       hx-target="#uom-settings-results"
-                       hx-include="closest form"
-                       hx-indicator="#uom-settings-loading-indicator"
-                       class="form-input">
+            <div class="listview-search-row">
+                <div class="flex-grow">
+                    <label style="margin-bottom: 0.25rem; font-size: 0.75rem; font-weight: 500; color: var(--text-muted); display: block;">Search</label>
+                    <input type="text" name="search" placeholder="Search rules by item or UOM..."
+                           hx-get="/uom-settings"
+                           hx-trigger="keyup changed delay:300ms, search"
+                           hx-target="#uom-settings-results"
+                           hx-include="closest form"
+                           hx-indicator="#uom-settings-loading-indicator"
+                           class="form-input">
+                </div>
+                <button type="button" class="btn btn-secondary mobile-filter-toggle-btn" onclick="toggleMobileFilters(this)" aria-expanded="false">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                    <span>Filters</span>
+                    <span class="filter-active-badge" data-count="0"></span>
+                </button>
             </div>
+            <div class="filter-collapsible-group">
             <div class="filter-item">
                 <label style="margin-bottom: 0.25rem; font-size: 0.75rem; font-weight: 500; color: var(--text-muted); display: block;">Multiple UOM</label>
                 <select name="muom" class="form-input"
@@ -156,6 +164,10 @@
                     <option value="100">Top 100</option>
                     <option value="200">Top 200</option>
                 </select>
+            </div>
+                <div class="filter-collapsible-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="resetListFilters(this)">Reset Filters</button>
+                </div>
             </div>
         </div>
 

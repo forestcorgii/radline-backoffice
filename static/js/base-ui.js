@@ -1524,20 +1524,71 @@ window.clearListSearch = function (btn) {
 };
 
 window.resetListFilters = function (el) {
-    const form = el ? (el.closest('form') || document.querySelector('.search-filter-bar')?.closest('form')) : null;
-    if (!form) return;
-    form.querySelectorAll('input[type="text"], input[type="search"]').forEach(inp => {
+    const scope = el ? (el.closest('form') || el.closest('.search-filter-bar') || document.querySelector('.search-filter-bar')) : null;
+    if (!scope) return;
+    scope.querySelectorAll('input[type="text"], input[type="search"], input[type="date"]').forEach(inp => {
         inp.value = '';
     });
-    form.querySelectorAll('select').forEach(sel => {
+    scope.querySelectorAll('select').forEach(sel => {
         if (sel.options.length > 0) sel.selectedIndex = 0;
     });
     syncListSearchClearButtons();
-    const triggerEl = form.querySelector('input[name="search"]') || form.querySelector('select');
+    updateMobileFilterBadges();
+    const triggerEl = scope.querySelector('input[name="search"]') || scope.querySelector('select');
     if (triggerEl && window.htmx) {
         window.htmx.trigger(triggerEl, triggerEl.tagName === 'SELECT' ? 'change' : 'search');
     }
 };
+
+window.toggleMobileFilters = function (btn) {
+    if (!btn) return;
+    const bar = btn.closest('.search-filter-bar');
+    if (!bar) return;
+    const group = bar.querySelector('.filter-collapsible-group');
+    if (!group) return;
+    const isOpen = group.classList.toggle('is-open');
+    btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+};
+
+window.updateMobileFilterBadges = function () {
+    document.querySelectorAll('.search-filter-bar').forEach(bar => {
+        const group = bar.querySelector('.filter-collapsible-group');
+        const btn = bar.querySelector('.mobile-filter-toggle-btn');
+        if (!group || !btn) return;
+
+        let activeCount = 0;
+        group.querySelectorAll('select').forEach(sel => {
+            const name = sel.getAttribute('name') || '';
+            if (name === 'limit' || name === 'sort') return;
+            const val = sel.value || '';
+            if (val !== '' && val !== 'all' && val !== '0' && val !== 'custom') {
+                activeCount++;
+            }
+        });
+        group.querySelectorAll('input[type="date"]').forEach(inp => {
+            const item = inp.closest('.filter-item');
+            if (item && item.style.display === 'none') return;
+            if ((inp.value || '').trim() !== '') {
+                activeCount++;
+            }
+        });
+
+        const badge = btn.querySelector('.filter-active-badge');
+        if (badge) {
+            badge.textContent = activeCount > 0 ? String(activeCount) : '';
+            badge.setAttribute('data-count', String(activeCount));
+        }
+        btn.classList.toggle('is-active', activeCount > 0);
+    });
+};
+
+document.addEventListener('change', function (e) {
+    if (e.target && e.target.closest('.filter-collapsible-group')) {
+        window.updateMobileFilterBadges();
+    }
+});
+document.addEventListener('DOMContentLoaded', window.updateMobileFilterBadges);
+document.body.addEventListener('htmx:afterSwap', window.updateMobileFilterBadges);
 
 window.formatMoney = function (val) {
     const n = Number(val) || 0;
