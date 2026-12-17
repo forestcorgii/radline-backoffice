@@ -104,7 +104,7 @@ func (app *App) SalesHandler(w http.ResponseWriter, r *http.Request) {
 	var whereClauses []string
 
 	if search != "" {
-		whereClauses = append(whereClauses, "(s.doc_number LIKE ? OR s.customer_name LIKE ? OR s.tin_no LIKE ? OR s.address LIKE ? OR i.code LIKE ? OR i.description LIKE ?)")
+		whereClauses = append(whereClauses, "(LOWER(s.doc_number) LIKE LOWER(?) OR LOWER(s.customer_name) LIKE LOWER(?) OR LOWER(s.tin_no) LIKE LOWER(?) OR LOWER(s.address) LIKE LOWER(?) OR LOWER(i.code) LIKE LOWER(?) OR LOWER(i.description) LIKE LOWER(?))")
 		args = append(args, "%"+search+"%", "%"+search+"%", "%"+search+"%", "%"+search+"%", "%"+search+"%", "%"+search+"%")
 	}
 

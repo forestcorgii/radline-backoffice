@@ -100,7 +100,7 @@ func (app *App) ActivityLogsHandler(w http.ResponseWriter, r *http.Request) {
 	var args []interface{}
 
 	if search != "" {
-		clause := " AND (username LIKE ? OR details LIKE ? OR entity_id LIKE ?)"
+		clause := " AND (LOWER(username) LIKE LOWER(?) OR LOWER(details) LIKE LOWER(?) OR LOWER(entity_id) LIKE LOWER(?))"
 		query += clause
 		countQuery += clause
 		like := "%" + search + "%"

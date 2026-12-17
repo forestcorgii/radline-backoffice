@@ -32,7 +32,7 @@ func (app *App) CustomersHandler(w http.ResponseWriter, r *http.Request) {
 	var whereClauses []string
 
 	if search != "" {
-		whereClauses = append(whereClauses, "(c.code LIKE ? OR c.name LIKE ? OR c.tin_no LIKE ? OR c.address LIKE ? OR c.contact_person LIKE ?)")
+		whereClauses = append(whereClauses, "(LOWER(c.code) LIKE LOWER(?) OR LOWER(c.name) LIKE LOWER(?) OR LOWER(c.tin_no) LIKE LOWER(?) OR LOWER(c.address) LIKE LOWER(?) OR LOWER(c.contact_person) LIKE LOWER(?))")
 		searchTerm := "%" + search + "%"
 		args = append(args, searchTerm, searchTerm, searchTerm, searchTerm, searchTerm)
 	}
@@ -322,7 +322,7 @@ func (app *App) SearchCustomersHandler(w http.ResponseWriter, r *http.Request) {
 		var args []interface{}
 		for _, word := range words {
 			term := "%" + word + "%"
-			clauses = append(clauses, "(code LIKE ? OR name LIKE ? OR tin_no LIKE ? OR contact_person LIKE ?)")
+			clauses = append(clauses, "(LOWER(code) LIKE LOWER(?) OR LOWER(name) LIKE LOWER(?) OR LOWER(tin_no) LIKE LOWER(?) OR LOWER(contact_person) LIKE LOWER(?))")
 			args = append(args, term, term, term, term)
 		}
 		query := "SELECT id, code, name, tin_no, address, contact_person, phone, email, payment_terms, notes FROM customers WHERE " + strings.Join(clauses, " AND ") + " ORDER BY name ASC LIMIT ?"

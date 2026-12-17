@@ -70,7 +70,7 @@ func (app *App) queryUomSettings(search, muomFilter, sort string, limit int) ([]
 	var whereClauses []string
 
 	if search != "" {
-		whereClauses = append(whereClauses, "(i.code LIKE ? OR i.description LIKE ? OR u.muom LIKE ? OR i.default_uom LIKE ?)")
+		whereClauses = append(whereClauses, "(LOWER(i.code) LIKE LOWER(?) OR LOWER(i.description) LIKE LOWER(?) OR LOWER(u.muom) LIKE LOWER(?) OR LOWER(i.default_uom) LIKE LOWER(?))")
 		searchTerm := "%" + search + "%"
 		args = append(args, searchTerm, searchTerm, searchTerm, searchTerm)
 	}

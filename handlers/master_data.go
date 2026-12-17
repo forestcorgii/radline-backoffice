@@ -30,7 +30,7 @@ func (app *App) BrandsHandler(w http.ResponseWriter, r *http.Request) {
 	var whereClauses []string
 
 	if search != "" {
-		whereClauses = append(whereClauses, "(b.code LIKE ? OR b.name LIKE ?)")
+		whereClauses = append(whereClauses, "(LOWER(b.code) LIKE LOWER(?) OR LOWER(b.name) LIKE LOWER(?))")
 		args = append(args, "%"+search+"%", "%"+search+"%")
 	}
 
@@ -249,7 +249,7 @@ func (app *App) CategoriesHandler(w http.ResponseWriter, r *http.Request) {
 	var whereClauses []string
 
 	if search != "" {
-		whereClauses = append(whereClauses, "(c.code LIKE ? OR c.name LIKE ?)")
+		whereClauses = append(whereClauses, "(LOWER(c.code) LIKE LOWER(?) OR LOWER(c.name) LIKE LOWER(?))")
 		args = append(args, "%"+search+"%", "%"+search+"%")
 	}
 
@@ -475,7 +475,7 @@ func (app *App) ItemsHandler(w http.ResponseWriter, r *http.Request) {
 	var whereClauses []string
 
 	if search != "" {
-		whereClauses = append(whereClauses, "(i.code LIKE ? OR i.description LIKE ? OR i.model LIKE ?)")
+		whereClauses = append(whereClauses, "(LOWER(i.code) LIKE LOWER(?) OR LOWER(i.description) LIKE LOWER(?) OR LOWER(i.model) LIKE LOWER(?))")
 		args = append(args, "%"+search+"%", "%"+search+"%", "%"+search+"%")
 	}
 
@@ -1072,7 +1072,7 @@ func (app *App) SearchItemsHandler(w http.ResponseWriter, r *http.Request) {
 		var args []interface{}
 		for _, w := range words {
 			term := "%" + w + "%"
-			clauses = append(clauses, "(i.code LIKE ? OR i.description LIKE ? OR i.model LIKE ? OR i.variation LIKE ? OR i.brand_id IN (SELECT id FROM brands WHERE name LIKE ?) OR i.category_id IN (SELECT id FROM categories WHERE name LIKE ?))")
+			clauses = append(clauses, "(LOWER(i.code) LIKE LOWER(?) OR LOWER(i.description) LIKE LOWER(?) OR LOWER(i.model) LIKE LOWER(?) OR LOWER(i.variation) LIKE LOWER(?) OR i.brand_id IN (SELECT id FROM brands WHERE LOWER(name) LIKE LOWER(?)) OR i.category_id IN (SELECT id FROM categories WHERE LOWER(name) LIKE LOWER(?)))")
 			args = append(args, term, term, term, term, term, term)
 		}
 		prefixTerm := q + "%"

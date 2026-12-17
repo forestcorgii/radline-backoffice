@@ -84,7 +84,7 @@ func stockListQuery(search, stockFilter string) (string, []interface{}) {
 
 	var conditions []string
 	if search != "" {
-		conditions = append(conditions, "(i.code LIKE ? OR i.description LIKE ?)")
+		conditions = append(conditions, "(LOWER(i.code) LIKE LOWER(?) OR LOWER(i.description) LIKE LOWER(?))")
 		wildcard := "%" + search + "%"
 		args = append(args, wildcard, wildcard)
 	}
@@ -710,7 +710,7 @@ func (app *App) MonthlyInventoryHandler(w http.ResponseWriter, r *http.Request) 
 	var conditions []string
 
 	if search != "" {
-		conditions = append(conditions, "(i.code LIKE ? OR i.description LIKE ?)")
+		conditions = append(conditions, "(LOWER(i.code) LIKE LOWER(?) OR LOWER(i.description) LIKE LOWER(?))")
 		wildcard := "%" + search + "%"
 		args = append(args, wildcard, wildcard)
 	}
@@ -826,7 +826,7 @@ func (app *App) ReceivingLogsHandler(w http.ResponseWriter, r *http.Request) {
 	var conditions []string
 
 	if search != "" {
-		conditions = append(conditions, "(r.pl_no LIKE ? OR i.code LIKE ?)")
+		conditions = append(conditions, "(LOWER(r.pl_no) LIKE LOWER(?) OR LOWER(i.code) LIKE LOWER(?))")
 		wildcard := "%" + search + "%"
 		args = append(args, wildcard, wildcard)
 	}
@@ -933,7 +933,7 @@ func (app *App) AdjustmentLogsHandler(w http.ResponseWriter, r *http.Request) {
 	var conditions []string
 
 	if search != "" {
-		conditions = append(conditions, "(a.remarks LIKE ? OR i.description LIKE ? OR CAST(a.adjustment_id AS TEXT) LIKE ?)")
+		conditions = append(conditions, "(LOWER(a.remarks) LIKE LOWER(?) OR LOWER(i.description) LIKE LOWER(?) OR LOWER(CAST(a.adjustment_id AS TEXT)) LIKE LOWER(?))")
 		wildcard := "%" + search + "%"
 		args = append(args, wildcard, wildcard, wildcard)
 	}
