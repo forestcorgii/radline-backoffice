@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -18,29 +17,7 @@ import (
 
 func parseCustomerTemplatesForTest() map[string]*template.Template {
 	templates := make(map[string]*template.Template)
-	funcMap := template.FuncMap{
-		"money": FormatMoney,
-		"derefInt": func(p *int) int {
-			if p == nil {
-				return 0
-			}
-			return *p
-		},
-		"dict": func(values ...interface{}) (map[string]interface{}, error) {
-			if len(values)%2 != 0 {
-				return nil, errors.New("invalid dict call")
-			}
-			d := make(map[string]interface{}, len(values)/2)
-			for i := 0; i < len(values); i += 2 {
-				k, ok := values[i].(string)
-				if !ok {
-					return nil, errors.New("dict keys must be strings")
-				}
-				d[k] = values[i+1]
-			}
-			return d, nil
-		},
-	}
+	funcMap := TemplateFuncMap()
 
 	pages := []string{"customers.html"}
 	for _, page := range pages {

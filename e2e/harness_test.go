@@ -108,14 +108,10 @@ type serverConfig struct {
 	DatabaseURL          string
 	OmitDatabaseURL      bool
 	OmitDBPath           bool
-	AdminSeedPassword    string
-	StaffSeedPassword    string
-	DeepSeekAPIKey       string
-	DeepSeekAPIBase      string
-	DeepSeekModel        string
-	DeepSeekAllowedHosts string
-	Port                 string
-	ExtraEnv             map[string]string
+	AdminSeedPassword string
+	StaffSeedPassword string
+	Port              string
+	ExtraEnv          map[string]string
 }
 
 type testServer struct {
@@ -139,13 +135,8 @@ var controlledEnvKeys = map[string]struct{}{
 	"APP_ENV":                {},
 	"DATABASE_URL":           {},
 	"DB_PATH":                {},
-	"ADMIN_SEED_PASSWORD":    {},
-	"STAFF_SEED_PASSWORD":    {},
-	"DEEPSEEK_API_KEY":       {},
-	"DEEPSEEK_API_BASE":      {},
-	"DEEPSEEK_MODEL":         {},
-	"DEEPSEEK_ALLOWED_HOSTS": {},
-	"OCR_SPACE_API_KEY":      {},
+	"ADMIN_SEED_PASSWORD": {},
+	"STAFF_SEED_PASSWORD": {},
 }
 
 func allocateFreePort() (string, error) {
@@ -220,18 +211,6 @@ func buildServerEnv(cfg serverConfig, port, defaultDBPath string) ([]string, str
 	}
 	if cfg.StaffSeedPassword != "" {
 		setIfNotExtra("STAFF_SEED_PASSWORD", cfg.StaffSeedPassword)
-	}
-	if cfg.DeepSeekAPIKey != "" {
-		setIfNotExtra("DEEPSEEK_API_KEY", cfg.DeepSeekAPIKey)
-	}
-	if cfg.DeepSeekAPIBase != "" {
-		setIfNotExtra("DEEPSEEK_API_BASE", cfg.DeepSeekAPIBase)
-	}
-	if cfg.DeepSeekModel != "" {
-		setIfNotExtra("DEEPSEEK_MODEL", cfg.DeepSeekModel)
-	}
-	if cfg.DeepSeekAllowedHosts != "" {
-		setIfNotExtra("DEEPSEEK_ALLOWED_HOSTS", cfg.DeepSeekAllowedHosts)
 	}
 
 	if len(cfg.ExtraEnv) > 0 {

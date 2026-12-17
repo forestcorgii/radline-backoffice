@@ -3,10 +3,7 @@ package handlers
 import (
 	"fmt"
 	"log"
-	"net"
 	"net/http"
-	"net/url"
-	"os"
 	"strconv"
 	"strings"
 
@@ -14,101 +11,6 @@ import (
 	"rav/domain"
 	"rav/models"
 )
-
-const MaskedAPIKeyPlaceholder = "••••••••••••••••"
-
-var defaultAllowedAIHosts = map[string]bool{
-	"api.deepseek.com":                  true,
-	"api.openai.com":                    true,
-	"openrouter.ai":                     true,
-	"api.groq.com":                      true,
-	"api.anthropic.com":                 true,
-	"generativelanguage.googleapis.com": true,
-}
-
-func isDisallowedIP(ip net.IP) bool {
-	if ip == nil {
-		return true
-	}
-	return ip.IsLoopback() ||
-		ip.IsPrivate() ||
-		ip.IsLinkLocalUnicast() ||
-		ip.IsLinkLocalMulticast() ||
-		ip.IsMulticast() ||
-		ip.IsUnspecified()
-}
-
-func isMaskedOrBlankAPIKey(raw string) bool {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return true
-	}
-	cleaned := strings.ReplaceAll(trimmed, "•", "")
-	cleaned = strings.ReplaceAll(cleaned, "*", "")
-	return cleaned == ""
-}
-
-// ValidateAIProviderURL validates an AI provider base URL against SSRF rules and an explicit host allowlist.
-func ValidateAIProviderURL(rawURL string) error {
-	trimmed := strings.TrimSpace(rawURL)
-	if trimmed == "" {
-		return fmt.Errorf("AI provider URL cannot be empty")
-	}
-
-	u, err := url.Parse(trimmed)
-	if err != nil {
-		return fmt.Errorf("invalid AI provider URL: %w", err)
-	}
-	if !strings.EqualFold(u.Scheme, "https") {
-		return fmt.Errorf("AI provider URL must use https scheme")
-	}
-	if u.User != nil {
-		return fmt.Errorf("AI provider URL must not contain userinfo")
-	}
-
-	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
-	if host == "" {
-		return fmt.Errorf("AI provider URL must specify a valid hostname")
-	}
-	if host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") {
-		return fmt.Errorf("AI provider hostname %q is not allowed", host)
-	}
-
-	if ip := net.ParseIP(host); ip != nil {
-		if isDisallowedIP(ip) {
-			return fmt.Errorf("AI provider IP %q is not allowed", host)
-		}
-		return fmt.Errorf("AI provider IP literal %q is not in the allowed host list", host)
-	}
-
-	allowed := make(map[string]bool, len(defaultAllowedAIHosts))
-	for k, v := range defaultAllowedAIHosts {
-		allowed[k] = v
-	}
-	if extra := strings.TrimSpace(os.Getenv("DEEPSEEK_ALLOWED_HOSTS")); extra != "" {
-		for _, part := range strings.Split(extra, ",") {
-			h := strings.ToLower(strings.TrimSpace(part))
-			if h != "" {
-				allowed[h] = true
-			}
-		}
-	}
-
-	if !allowed[host] {
-		return fmt.Errorf("AI provider hostname %q is not in the allowed host list", host)
-	}
-
-	// If the hostname resolves in DNS, ensure none of the resolved IPs are loopback/private/link-local.
-	if ips, err := net.LookupIP(host); err == nil {
-		for _, ip := range ips {
-			if isDisallowedIP(ip) {
-				return fmt.Errorf("AI provider hostname %q resolves to a disallowed IP address", host)
-			}
-		}
-	}
-
-	return nil
-}
 
 // SettingsHandler redirects to /brands now that brands, categories, and UOMs have separate pages
 func (app *App) SettingsHandler(w http.ResponseWriter, r *http.Request) {
@@ -131,15 +33,12 @@ func getCompanyDetails() domain.CompanyDetails {
 	}
 }
 
-// SystemSettingsHandler renders system and AI vision configurations
+// SystemSettingsHandler renders system configurations
 func (app *App) SystemSettingsHandler(w http.ResponseWriter, r *http.Request) {
-	dsConfig := getDeepSeekConfigMasked()
 	data := struct {
-		DeepSeekConfig DeepSeekConfig
-		Company        domain.CompanyDetails
+		Company domain.CompanyDetails
 	}{
-		DeepSeekConfig: dsConfig,
-		Company:        getCompanyDetails(),
+		Company: getCompanyDetails(),
 	}
 	app.RenderPage(w, r, "system_settings.html", data)
 }
@@ -214,82 +113,16 @@ func (app *App) SaveCompanyDetailsHandler(w http.ResponseWriter, r *http.Request
 	}
 
 	app.LogActivity(r, "UPDATE", "company_settings", "company", fmt.Sprintf("Updated global company details (%s)", company.Name))
-	setHXTriggerToast(w, "success", "Company details saved successfully!")
-	w.WriteHeader(http.StatusOK)
-}
-
-// SaveDeepSeekConfigHandler updates DeepSeek Vision API configuration in system_settings
-func (app *App) SaveDeepSeekConfigHandler(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
-		setHXTriggerToast(w, "error", "Invalid form data.")
-		http.Error(w, "Invalid form data", http.StatusBadRequest)
-		return
-	}
-
-	apiKey := strings.TrimSpace(r.FormValue("api_key"))
-	apiBase := strings.TrimSpace(r.FormValue("api_base"))
-	model := strings.TrimSpace(r.FormValue("model"))
-
-	if apiBase != "" {
-		if err := ValidateAIProviderURL(apiBase); err != nil {
-			setHXTriggerToast(w, "error", "Invalid API Base URL: "+err.Error())
-			http.Error(w, "Invalid API Base URL: "+err.Error(), http.StatusBadRequest)
-			return
-		}
-	}
-
-	if db.DB == nil {
-		setHXTriggerToast(w, "error", "Database is not initialized.")
-		http.Error(w, "Database is not initialized", http.StatusInternalServerError)
-		return
-	}
-
-	tx, err := db.DB.Beginx()
-	if err != nil {
-		log.Printf("SaveDeepSeekConfigHandler begin tx error: %v", err)
-		setHXTriggerToast(w, "error", "Failed to save configuration.")
-		http.Error(w, "Failed to save configuration", http.StatusInternalServerError)
-		return
-	}
-	defer tx.Rollback()
-
-	upsertQuery := `
-		INSERT INTO system_settings (key, value)
-		VALUES (?, ?)
-		ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value
-	`
-
-	if !isMaskedOrBlankAPIKey(apiKey) {
-		if _, err := tx.Exec(upsertQuery, "deepseek_api_key", apiKey); err != nil {
-			log.Printf("SaveDeepSeekConfigHandler save api_key error: %v", err)
-			setHXTriggerToast(w, "error", "Failed to save API key.")
-			http.Error(w, "Failed to save API key", http.StatusInternalServerError)
-			return
-		}
-	}
-
-	if _, err := tx.Exec(upsertQuery, "deepseek_api_base", apiBase); err != nil {
-		log.Printf("SaveDeepSeekConfigHandler save api_base error: %v", err)
-		setHXTriggerToast(w, "error", "Failed to save API base URL.")
-		http.Error(w, "Failed to save API base URL", http.StatusInternalServerError)
-		return
-	}
-
-	if _, err := tx.Exec(upsertQuery, "deepseek_model", model); err != nil {
-		log.Printf("SaveDeepSeekConfigHandler save model error: %v", err)
-		setHXTriggerToast(w, "error", "Failed to save model.")
-		http.Error(w, "Failed to save model", http.StatusInternalServerError)
-		return
-	}
-
-	if err := tx.Commit(); err != nil {
-		log.Printf("SaveDeepSeekConfigHandler commit error: %v", err)
-		setHXTriggerToast(w, "error", "Failed to commit configuration.")
-		http.Error(w, "Failed to commit configuration", http.StatusInternalServerError)
-		return
-	}
-
-	setHXTriggerToast(w, "success", "DeepSeek Vision configuration saved successfully!")
+	setHXTrigger(w, map[string]any{
+		"show-toast": map[string]string{
+			"type":    "success",
+			"message": "Company details saved successfully!",
+		},
+		"company-updated": map[string]string{
+			"name":    company.Name,
+			"initial": company.Initial(),
+		},
+	})
 	w.WriteHeader(http.StatusOK)
 }
 

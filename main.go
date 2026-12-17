@@ -193,7 +193,6 @@ func main() {
 	mux.HandleFunc("GET /settings", app.RequirePermission(domain.PermSettingsView, app.SettingsHandler))
 	mux.HandleFunc("GET /settings/system", app.RequirePermission(domain.PermSettingsView, app.SystemSettingsHandler))
 	mux.HandleFunc("POST /settings/company", app.RequirePermission(domain.PermSettingsEdit, app.SaveCompanyDetailsHandler))
-	mux.HandleFunc("POST /settings/deepseek", app.RequirePermission(domain.PermSettingsEdit, app.SaveDeepSeekConfigHandler))
 	mux.HandleFunc("GET /uom-settings", app.RequirePermission(domain.PermSettingsView, app.UomSettingsHandler))
 	mux.HandleFunc("GET /uom-settings/new", app.RequirePermission(domain.PermSettingsEdit, app.NewUomSettingPageHandler))
 	mux.HandleFunc("POST /uom-settings/add", app.RequirePermission(domain.PermSettingsEdit, app.AddUomSettingHandler))
@@ -231,10 +230,6 @@ func main() {
 	mux.HandleFunc("DELETE /calendar/delete/{id}", app.RequirePermission(domain.PermDashboardView, app.DeleteReminderHandler))
 	mux.HandleFunc("POST /reminders/reschedule/{id}", app.RequirePermission(domain.PermDashboardView, app.RescheduleReminderHandler))
 	mux.HandleFunc("POST /calendar/reschedule/{id}", app.RequirePermission(domain.PermDashboardView, app.RescheduleReminderHandler))
-
-	// Receipt Scanner Routing
-	mux.HandleFunc("GET /tools/receipt-scanner", app.RequirePermission(domain.PermToolsScanner, app.ReceiptScannerHandler))
-	mux.HandleFunc("POST /tools/receipt-scanner/parse", app.RequirePermission(domain.PermToolsScanner, app.ReceiptScannerParseHandler))
 
 	// Forms Routing (Quotation, Purchase Order & Sales Receipt)
 	mux.HandleFunc("GET /forms/quotation", app.RequirePermission(domain.PermSalesView, app.QuotationFormHandler))
@@ -297,7 +292,7 @@ func parseTemplates() map[string]*template.Template {
 		"sales.html", "monthly_inventory.html", "receiving_logs.html", "adjustment_logs.html",
 		"brand_new.html", "category_new.html", "item_new.html", "sales_new.html",
 		"import.html", "settings.html", "settings_new.html", "uom_settings_new.html",
-		"receipt_scanner.html", "roles.html", "users.html", "activity_logs.html", "system_settings.html",
+		"roles.html", "users.html", "activity_logs.html", "system_settings.html",
 		"goals.html", "reminders.html",
 		"form_quotation.html", "form_purchase_order.html", "form_sales_receipt.html",
 	}
@@ -373,7 +368,6 @@ func parseTemplates() map[string]*template.Template {
 		"receiving_log_edit_row.html", "receiving_log_row.html",
 		"uom_setting_row.html", "uom_setting_rows.html", "uom_setting_edit_row.html", "uom_settings_results.html",
 		"uom_row.html", "uom_rows.html", "uoms_results.html", "uom_select.html",
-		"receipt_scanner_results.html",
 		"sale_row.html", "sale_edit_row.html", "sale_receipt_modal.html",
 		"activity_logs_results.html",
 		"dashboard_trends.html", "dashboard_top_products.html",

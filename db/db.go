@@ -1334,7 +1334,7 @@ func seedAuthDefaults() error {
 		"dashboard:view", "sales:view", "sales:create", "sales:edit", "sales:delete",
 		"inventory:view", "inventory:receive", "inventory:adjust",
 		"items:view", "items:edit", "settings:view", "settings:edit",
-		"settings:roles", "settings:users", "logs:view", "tools:import", "tools:scanner",
+		"settings:roles", "settings:users", "logs:view", "tools:import",
 	}
 
 	// Assign all perms to Admin
@@ -1348,7 +1348,7 @@ func seedAuthDefaults() error {
 	managerPerms := []string{
 		"dashboard:view", "sales:view", "sales:create", "sales:edit",
 		"inventory:view", "inventory:receive", "inventory:adjust",
-		"items:view", "items:edit", "settings:view", "logs:view", "tools:scanner",
+		"items:view", "items:edit", "settings:view", "logs:view",
 	}
 	for _, p := range managerPerms {
 		if _, err := tx.Exec("INSERT INTO role_permissions (role_id, permission_key) VALUES (?, ?) ON CONFLICT DO NOTHING", managerRoleID, p); err != nil {

@@ -13,8 +13,9 @@ func parseUomTemplatesForTest() map[string]*template.Template {
 	templates := make(map[string]*template.Template)
 
 	pages := []string{"uoms.html"}
+	funcMap := TemplateFuncMap()
 	for _, page := range pages {
-		t := template.New(page)
+		t := template.New(page).Funcs(funcMap)
 		files := []string{
 			"../templates/base.html",
 			"../templates/" + page,

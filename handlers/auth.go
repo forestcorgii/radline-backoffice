@@ -403,7 +403,7 @@ func (app *App) UserChipHandler(w http.ResponseWriter, r *http.Request) {
 					</div>
 					<div class="profile-menu-item-content">
 						<span class="profile-menu-item-title">Settings</span>
-						<span class="profile-menu-item-sub">DeepSeek Vision AI & config</span>
+						<span class="profile-menu-item-sub">Company details & config</span>
 					</div>
 				</a>
 

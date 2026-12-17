@@ -26,7 +26,6 @@ const (
 	PermSettingsUsers    = "settings:users"
 	PermLogsView         = "logs:view"
 	PermToolsImport      = "tools:import"
-	PermToolsScanner     = "tools:scanner"
 )
 
 // AllPermissions returns the comprehensive catalog of system permissions with descriptions
@@ -55,7 +54,6 @@ func GetSystemPermissions() []PermissionDef {
 		{Key: PermSettingsUsers, Name: "Manage Users", Category: "Security", Description: "Create, edit, activate, or deactivate user accounts"},
 		{Key: PermLogsView, Name: "View Activity Logs", Category: "Security", Description: "Inspect audit trail and user action history"},
 		{Key: PermToolsImport, Name: "Data Import", Category: "Tools", Description: "Upload and import Excel data files"},
-		{Key: PermToolsScanner, Name: "Receipt Scanner", Category: "Tools", Description: "Access AI receipt scanning and OCR parsing"},
 	}
 }
 

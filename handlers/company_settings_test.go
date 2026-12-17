@@ -90,6 +90,12 @@ func TestGlobalCompanyDetailsSettingsAndForms(t *testing.T) {
 			t.Errorf("expected /settings/system body to contain %q", want)
 		}
 	}
+	if strings.Contains(recSys.Body.String(), "Enterprise Suite") {
+		t.Errorf("expected navbar to replace 'Enterprise Suite' with company name")
+	}
+	if !strings.Contains(recSys.Body.String(), `<span class="brand-title" title="Acme Industrial Corp">Acme Industrial Corp</span>`) {
+		t.Errorf("expected sidebar brand-title to display Acme Industrial Corp")
+	}
 
 	// Verify printable forms render saved company details
 	formEndpoints := []struct {

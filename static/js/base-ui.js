@@ -888,13 +888,6 @@ function selectDropdownItem(item) {
         baseUomInput.value = uom || '';
     }
 
-    // Support Receipt Scanner row UOM auto-fill
-    const scanRow = container.closest('.scan-item-row');
-    if (scanRow && uom) {
-        const scanUomInput = scanRow.querySelector('input[name="uom"]');
-        if (scanUomInput) scanUomInput.value = uom;
-    }
-
     let willSwap = false;
     if (hidden) {
         const oldVal = hidden.value;
@@ -902,7 +895,7 @@ function selectDropdownItem(item) {
         const hasHxGet = hidden.hasAttribute('hx-get') || hidden.hasAttribute('hx-post');
         if (oldVal !== selectedId || hidden.name === 'item_id') {
             if (hidden.name === 'item_id' && hasHxGet) {
-                const itemRow = input.closest('#receiving-items-tbody tr, #adjustment-items-tbody tr, #sales-items-tbody tr, #scan-items-body tr, .item-grid-row, .scan-item-row');
+                const itemRow = input.closest('#receiving-items-tbody tr, #adjustment-items-tbody tr, #sales-items-tbody tr, .item-grid-row');
                 const tbody = itemRow ? itemRow.parentElement : null;
                 if (tbody) {
                     willSwap = true;
@@ -946,7 +939,7 @@ function selectDropdownItem(item) {
     cleanupDropdownState(container);
 
     if (!willSwap && input) {
-        const itemRow = input.closest('#receiving-items-tbody tr, #adjustment-items-tbody tr, #sales-items-tbody tr, #scan-items-body tr, .item-grid-row, .scan-item-row');
+        const itemRow = input.closest('#receiving-items-tbody tr, #adjustment-items-tbody tr, #sales-items-tbody tr, .item-grid-row');
         if (itemRow) {
             const inputs = Array.from(itemRow.querySelectorAll('input:not([type="hidden"]):not([readonly]):not([disabled]), select:not([readonly]):not([disabled])'));
             const index = inputs.indexOf(input);
@@ -1256,8 +1249,8 @@ document.addEventListener('keydown', function (e) {
     }
 
     // Check if we are inside an item addition form or item row
-    const itemForm = target.closest('form[hx-post*="/receiving/add"], form[hx-post*="/adjustments/add"], form[hx-post*="/sales/add"], #receipt-scan-form');
-    const isItemTable = target.closest('#receiving-items-tbody, #adjustment-items-tbody, #sales-items-tbody, #scan-items-body');
+    const itemForm = target.closest('form[hx-post*="/receiving/add"], form[hx-post*="/adjustments/add"], form[hx-post*="/sales/add"]');
+    const isItemTable = target.closest('#receiving-items-tbody, #adjustment-items-tbody, #sales-items-tbody');
 
     // 1. FILTER BAR / FILTER INPUTS -> Apply filter
     const filterContainer = target.closest('.search-filter-bar, form[id*="filter"], form[onsubmit*="return false"]');
@@ -1282,7 +1275,7 @@ document.addEventListener('keydown', function (e) {
     // 2. ADDING ITEMS IN RECEIVING, ADJUSTMENTS, OR SALES -> Enter navigates or adds a row
     if (itemForm || isItemTable) {
         e.preventDefault();
-        const itemRow = target.closest('#receiving-items-tbody tr, #adjustment-items-tbody tr, #sales-items-tbody tr, #scan-items-body tr, .item-grid-row, .scan-item-row');
+        const itemRow = target.closest('#receiving-items-tbody tr, #adjustment-items-tbody tr, #sales-items-tbody tr, .item-grid-row');
         if (itemRow) {
             const inputs = Array.from(itemRow.querySelectorAll('input:not([type="hidden"]):not([readonly]):not([disabled]), select:not([readonly]):not([disabled])'));
             const index = inputs.indexOf(target);

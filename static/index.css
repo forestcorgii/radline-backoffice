@@ -450,11 +450,6 @@ body {
 	color: hsl(340 75% 50%);
 }
 
-.quick-create-item-icon.scanner-color {
-	background: hsl(221 90% 95%);
-	color: hsl(221 83% 48%);
-}
-
 .quick-create-item-text {
 	display: flex;
 	flex-direction: column;

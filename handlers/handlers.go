@@ -77,7 +77,8 @@ func FormatMoney(val float64) string {
 // TemplateFuncMap returns the shared HTML template helper functions.
 func TemplateFuncMap() template.FuncMap {
 	return template.FuncMap{
-		"money": FormatMoney,
+		"companyDetails": getCompanyDetails,
+		"money":          FormatMoney,
 		"add": func(a, b int) int {
 			return a + b
 		},

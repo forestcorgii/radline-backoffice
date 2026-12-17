@@ -25,6 +25,7 @@
 </head>
 
 <body>
+    {{ $company := companyDetails }}
     <div class="app-layout">
         <!-- Sidebar Backdrop for mobile -->
         <div id="sidebar-backdrop" class="sidebar-backdrop" onclick="toggleMobileSidebar()"></div>
@@ -38,14 +39,13 @@
             </script>
             <div class="sidebar-brand">
                 <div class="brand-wrapper brand-full">
-                    <div class="brand-badge">R</div>
+                    <div class="brand-badge">{{ $company.Initial }}</div>
                     <div class="brand-info">
-                        <span class="brand-title">RAV</span>
-                        <span class="brand-sub">Enterprise Suite</span>
+                        <span class="brand-title" title="{{ $company.Name }}">{{ $company.Name }}</span>
                     </div>
                 </div>
                 <div class="brand-mini">
-                    <div class="brand-badge">R</div>
+                    <div class="brand-badge">{{ $company.Initial }}</div>
                 </div>
                 <button id="sidebar-collapse-btn" class="sidebar-collapse-btn" onclick="toggleSidebarCollapse()"
                     aria-label="Collapse Sidebar" title="Collapse Sidebar">
@@ -515,25 +515,6 @@
                                 </div>
                             </div>
                         </a>
-                        <a href="/tools/receipt-scanner" hx-get="/tools/receipt-scanner"
-                            onclick="closeMobileSidebarOnNav()" title="Receipt Scanner: OCR receipt extractor">
-                            <div class="nav-item-content">
-                                <div class="nav-icon-wrapper mini">
-                                    <svg class="nav-icon" viewBox="0 0 24 24" width="14" height="14"
-                                        stroke="currentColor" stroke-width="2" fill="none">
-                                        <path d="M4 7V4h3"></path>
-                                        <path d="M20 7V4h-3"></path>
-                                        <path d="M4 17v3h3"></path>
-                                        <path d="M20 17v3h-3"></path>
-                                        <rect x="7" y="7" width="10" height="10" rx="1"></rect>
-                                    </svg>
-                                </div>
-                                <div class="nav-text-group">
-                                    <span class="nav-title">Receipt Scanner</span>
-                                    <span class="nav-subtitle">OCR invoice & receipt capture</span>
-                                </div>
-                            </div>
-                        </a>
                     </div>
                 </div>
 
@@ -820,24 +801,6 @@
                                     <span class="quick-create-item-desc">Task deadline & alert</span>
                                 </div>
                             </a>
-                            <a href="/tools/receipt-scanner"
-                                onclick="handleQuickAction('scanner', '/tools/receipt-scanner', event)"
-                                class="quick-create-item">
-                                <div class="quick-create-item-icon scanner-color">
-                                    <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor"
-                                        stroke-width="2" fill="none">
-                                        <path d="M4 7V4h3"></path>
-                                        <path d="M20 7V4h-3"></path>
-                                        <path d="M4 17v3h3"></path>
-                                        <path d="M20 17v3h-3"></path>
-                                        <rect x="7" y="7" width="10" height="10" rx="1"></rect>
-                                    </svg>
-                                </div>
-                                <div class="quick-create-item-text">
-                                    <span class="quick-create-item-name">Receipt Scanner</span>
-                                    <span class="quick-create-item-desc">OCR invoice extractor</span>
-                                </div>
-                            </a>
                         </div>
                     </div>
 
@@ -859,7 +822,7 @@
                             <line x1="3" y1="18" x2="21" y2="18"></line>
                         </svg>
                     </button>
-                    <div class="top-header-title">RAV BackOffice</div>
+                    <div class="top-header-title">{{ $company.Name }}</div>
                 </div>
                 <button class="quick-create-btn-mobile" onclick="toggleQuickCreateMenu(event)"
                     aria-label="Create New Record">
@@ -939,6 +902,24 @@
     </div>
 
     <script src="/static/js/table-engine.js?v=8.0"></script>
+    <script>
+        document.body.addEventListener('company-updated', function (evt) {
+            const detail = evt.detail || {};
+            if (detail.name) {
+                document.querySelectorAll('.brand-title, .top-header-title').forEach(function (el) {
+                    el.textContent = detail.name;
+                    if (el.classList.contains('brand-title')) {
+                        el.setAttribute('title', detail.name);
+                    }
+                });
+            }
+            if (detail.initial) {
+                document.querySelectorAll('.sidebar-brand .brand-badge').forEach(function (el) {
+                    el.textContent = detail.initial;
+                });
+            }
+        });
+    </script>
 </body>
 
 </html>
