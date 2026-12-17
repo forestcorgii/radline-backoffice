@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"encoding/json"
 	"fmt"
+	"html/template"
 	"net/http"
 	"strconv"
 	"strings"
@@ -331,4 +333,56 @@ func (app *App) DeleteSupplierHandler(w http.ResponseWriter, r *http.Request) {
 func (app *App) SelectSuppliersHandler(w http.ResponseWriter, r *http.Request) {
 	codes := GetActiveSupplierCodes()
 	app.Render(w, "supplier_select.html", codes)
+}
+
+// SearchSuppliersHandler searches suppliers for fast debounced autocomplete in forms
+func (app *App) SearchSuppliersHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	limit := 20
+	if l, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && l > 0 {
+		limit = l
+	}
+	if limit > 50 {
+		limit = 50
+	}
+
+	suppliers := make([]models.Supplier, 0)
+	var err error
+	const baseCols = "SELECT id, code, name, tin_no, address, contact_person, phone, email, payment_terms, notes FROM suppliers"
+
+	if q != "" {
+		words := strings.Fields(q)
+		var clauses []string
+		var args []interface{}
+		for _, word := range words {
+			term := "%" + word + "%"
+			clauses = append(clauses, "(LOWER(code) LIKE LOWER(?) OR LOWER(name) LIKE LOWER(?) OR LOWER(tin_no) LIKE LOWER(?) OR LOWER(contact_person) LIKE LOWER(?))")
+			args = append(args, term, term, term, term)
+		}
+		query := baseCols + " WHERE " + strings.Join(clauses, " AND ") + " ORDER BY name ASC LIMIT ?"
+		args = append(args, limit)
+		err = db.DB.Select(&suppliers, query, args...)
+	} else {
+		query := baseCols + " ORDER BY name ASC LIMIT ?"
+		err = db.DB.Select(&suppliers, query, limit)
+	}
+
+	if err != nil {
+		http.Error(w, "Failed to search suppliers", http.StatusInternalServerError)
+		return
+	}
+
+	if strings.Contains(r.Header.Get("Accept"), "application/json") || r.URL.Query().Get("format") == "json" {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(suppliers)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	for _, s := range suppliers {
+		fmt.Fprintf(w, `<div class="dropdown-item" data-id="%d" data-code="%s" data-name="%s" data-tin="%s" data-address="%s" data-contact="%s" data-phone="%s" data-terms="%s" onmousedown="selectSupplierItem(this)"><span style="font-weight:600;">%s</span> <span style="font-size:0.75rem; color:var(--text-muted);">(%s)</span></div>`,
+			s.ID, template.HTMLEscapeString(s.Code), template.HTMLEscapeString(s.Name), template.HTMLEscapeString(s.TINNo), template.HTMLEscapeString(s.Address), template.HTMLEscapeString(s.ContactPerson), template.HTMLEscapeString(s.Phone), template.HTMLEscapeString(s.PaymentTerms),
+			template.HTMLEscapeString(s.Name), template.HTMLEscapeString(s.Code))
+	}
 }

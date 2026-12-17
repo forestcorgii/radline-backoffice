@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -215,6 +216,47 @@ func TestSupplierHandlers(t *testing.T) {
 		app.DeleteSupplierHandler(wDel, reqDel)
 		if wDel.Code != http.StatusOK {
 			t.Fatalf("expected 200 OK deleting unused supplier, got %d: %s", wDel.Code, wDel.Body.String())
+		}
+	})
+
+	// 7. SearchSuppliersHandler (JSON, empty query + limit, HTML)
+	t.Run("GET /suppliers/search supports JSON, empty query, and HTML", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/suppliers/search?q=test+corp&format=json", nil)
+		w := httptest.NewRecorder()
+		app.SearchSuppliersHandler(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d: %s", w.Code, w.Body.String())
+		}
+		var results []models.Supplier
+		if err := json.Unmarshal(w.Body.Bytes(), &results); err != nil {
+			t.Fatalf("failed to decode JSON: %v", err)
+		}
+		if len(results) != 1 || results[0].Code != "TESTSUP2" {
+			t.Fatalf("expected TESTSUP2 in search results, got %+v", results)
+		}
+
+		reqEmpty := httptest.NewRequest("GET", "/suppliers/search?limit=2&format=json", nil)
+		wEmpty := httptest.NewRecorder()
+		app.SearchSuppliersHandler(wEmpty, reqEmpty)
+		if wEmpty.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK for empty q, got %d", wEmpty.Code)
+		}
+		var emptyResults []models.Supplier
+		if err := json.Unmarshal(wEmpty.Body.Bytes(), &emptyResults); err != nil {
+			t.Fatalf("failed to decode JSON for empty q: %v", err)
+		}
+		if len(emptyResults) != 2 {
+			t.Fatalf("expected 2 suppliers with limit=2, got %d", len(emptyResults))
+		}
+
+		reqHTML := httptest.NewRequest("GET", "/suppliers/search?q=TESTSUP2", nil)
+		wHTML := httptest.NewRecorder()
+		app.SearchSuppliersHandler(wHTML, reqHTML)
+		if wHTML.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK for HTML, got %d", wHTML.Code)
+		}
+		if !strings.Contains(wHTML.Body.String(), "selectSupplierItem(this)") {
+			t.Errorf("expected HTML dropdown item, got %s", wHTML.Body.String())
 		}
 	})
 }

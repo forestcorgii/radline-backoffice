@@ -64,6 +64,7 @@
                 <label for="customer_name">Customer Name</label>
                 <input type="text" id="customer_name" name="customer_name" class="form-input"
                     placeholder="Client / Company" autocomplete="off"
+                    onfocus="handleCustomerAutocomplete(this, 'tin_no', 'address')"
                     oninput="handleCustomerAutocomplete(this, 'tin_no', 'address')"
                     onkeydown="handleCustomerKeydown(event, this, 'tin_no', 'address')">
             </div>

@@ -161,6 +161,7 @@ func main() {
 
 	mux.HandleFunc("GET /suppliers", app.RequirePermission(domain.PermItemsView, app.SuppliersHandler))
 	mux.HandleFunc("GET /suppliers/select", app.RequirePermission(domain.PermItemsView, app.SelectSuppliersHandler))
+	mux.HandleFunc("GET /suppliers/search", app.RequirePermission(domain.PermItemsView, app.SearchSuppliersHandler))
 	mux.HandleFunc("POST /suppliers/add", app.RequirePermission(domain.PermItemsEdit, app.AddSupplierHandler))
 	mux.HandleFunc("GET /suppliers/edit/{id}", app.RequirePermission(domain.PermItemsEdit, app.EditSupplierFormHandler))
 	mux.HandleFunc("POST /suppliers/edit/{id}", app.RequirePermission(domain.PermItemsEdit, app.UpdateSupplierHandler))

@@ -23,14 +23,14 @@
             <input type="text" name="doc_number" value="{{ $sale.DocNumber }}" class="form-input" style="padding: 0.35rem 0.5rem; font-size: 0.8125rem; width: 100%; min-width: 0;" required>
         </div>
     </div>
-    <div class="td" data-col="customer_name">
-        <input type="text" name="customer_name" value="{{ derefStr $sale.CustomerName }}" class="form-input" style="padding: 0.35rem 0.5rem; font-size: 0.8125rem; width: 100%; box-sizing: border-box;" placeholder="Customer">
+    <div class="td" data-col="customer_name" style="position: relative;">
+        <input type="text" id="sale_customer_name_{{ $sale.ID }}" name="customer_name" value="{{ derefStr $sale.CustomerName }}" class="form-input" style="padding: 0.35rem 0.5rem; font-size: 0.8125rem; width: 100%; box-sizing: border-box;" placeholder="Customer" autocomplete="off" onfocus="handleCustomerAutocomplete(this, 'sale_tin_no_{{ $sale.ID }}', 'sale_address_{{ $sale.ID }}')" oninput="handleCustomerAutocomplete(this, 'sale_tin_no_{{ $sale.ID }}', 'sale_address_{{ $sale.ID }}')" onkeydown="handleCustomerKeydown(event, this, 'sale_tin_no_{{ $sale.ID }}', 'sale_address_{{ $sale.ID }}')">
     </div>
     <div class="td" data-col="tin_no">
-        <input type="text" name="tin_no" value="{{ derefStr $sale.TINNo }}" class="form-input" style="padding: 0.35rem 0.5rem; font-size: 0.8125rem; width: 100%; box-sizing: border-box;" placeholder="TIN No.">
+        <input type="text" id="sale_tin_no_{{ $sale.ID }}" name="tin_no" value="{{ derefStr $sale.TINNo }}" class="form-input" style="padding: 0.35rem 0.5rem; font-size: 0.8125rem; width: 100%; box-sizing: border-box;" placeholder="TIN No.">
     </div>
     <div class="td" data-col="address">
-        <input type="text" name="address" value="{{ derefStr $sale.Address }}" class="form-input" style="padding: 0.35rem 0.5rem; font-size: 0.8125rem; width: 100%; box-sizing: border-box;" placeholder="Address">
+        <input type="text" id="sale_address_{{ $sale.ID }}" name="address" value="{{ derefStr $sale.Address }}" class="form-input" style="padding: 0.35rem 0.5rem; font-size: 0.8125rem; width: 100%; box-sizing: border-box;" placeholder="Address">
     </div>
     <div class="td" data-col="supplier">
         <select name="supplier" class="form-input {{ if or (eq $sale.Supplier "ASCD") (eq $sale.Supplier "ascd") }}supplier-select-ascd{{ else if or (eq $sale.Supplier "RENOWN") (eq $sale.Supplier "Renown") }}supplier-select-renown{{ else }}supplier-select-other{{ end }}" style="padding: 0.35rem 0.2rem; font-size: 0.8125rem; height: auto; width: 100%; box-sizing: border-box;" onchange="updateSelectColorClass(this)" required>

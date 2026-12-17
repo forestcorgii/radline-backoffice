@@ -31,7 +31,7 @@
             </div>
             <div class="form-group" style="position: relative;">
                 <label for="customer_name">Customer Name</label>
-                <input type="text" id="customer_name" name="customer_name" placeholder="Client / Company" autocomplete="off" oninput="handleCustomerAutocomplete(this, 'tin_no', 'address')" onkeydown="handleCustomerKeydown(event, this, 'tin_no', 'address')">
+                <input type="text" id="customer_name" name="customer_name" placeholder="Client / Company" autocomplete="off" onfocus="handleCustomerAutocomplete(this, 'tin_no', 'address')" oninput="handleCustomerAutocomplete(this, 'tin_no', 'address')" onkeydown="handleCustomerKeydown(event, this, 'tin_no', 'address')">
             </div>
             <div class="form-group">
                 <label for="tin_no">TIN No.</label>

@@ -546,13 +546,15 @@ function showToast(message, type) {
 }
 window.showToast = showToast;
 
-// Searchable Dropdown & Customer Autocomplete Caches
+// Searchable Dropdown & Directory Autocomplete Caches
 const _itemSearchHtmlCache = new Map();
 const _customerSearchCache = new Map();
+const _supplierSearchCache = new Map();
 
 function clearSearchCaches() {
     _itemSearchHtmlCache.clear();
     _customerSearchCache.clear();
+    _supplierSearchCache.clear();
 }
 window.clearSearchCaches = clearSearchCaches;
 
@@ -1022,6 +1024,9 @@ function handleDropdownKeydown(event, input) {
 document.addEventListener('click', function (event) {
     if (!event.target.closest('.searchable-dropdown')) {
         document.querySelectorAll('.dropdown-list').forEach(list => {
+            if (list.classList.contains('directory-autocomplete-dropdown') && list.parentElement && list.parentElement.contains(event.target)) {
+                return;
+            }
             list.style.display = 'none';
         });
         document.querySelectorAll('.searchable-dropdown.active').forEach(c => {
@@ -1030,8 +1035,25 @@ document.addEventListener('click', function (event) {
     }
 });
 
-// Customer Autocomplete and Autofill Integration
-let _custSearchDebounceTimer = null;
+// Shared Directory Autocomplete and Autofill Integration (Customers & Suppliers)
+const _dirSearchDebounceTimers = { customer: null, supplier: null };
+
+const DIRECTORY_AUTOCOMPLETE_CONFIG = {
+    customer: {
+        endpoint: '/customers/search',
+        cache: _customerSearchCache,
+        emptyText: 'No matching customers in directory',
+        applyFn: 'applyCustomerSelection',
+        errorLabel: 'Customer'
+    },
+    supplier: {
+        endpoint: '/suppliers/search',
+        cache: _supplierSearchCache,
+        emptyText: 'No matching suppliers in directory',
+        applyFn: 'applySupplierSelection',
+        errorLabel: 'Supplier'
+    }
+};
 
 function escapeCustHtml(str) {
     if (!str) return '';
@@ -1043,53 +1065,53 @@ function escapeCustHtml(str) {
         .replace(/'/g, '&#39;');
 }
 
-function handleCustomerAutocomplete(inputEl, tinInputId, addressInputId, contactInputId, termsSelectId) {
-    if (!inputEl) return;
-    const query = inputEl.value.trim();
-    const parent = inputEl.parentElement;
-    if (!parent) return;
-    let dropdown = parent.querySelector('.customer-autocomplete-dropdown, .dropdown-list');
+function getOrCreateDirectoryDropdown(parent) {
+    let dropdown = parent.querySelector('.directory-autocomplete-dropdown, .customer-autocomplete-dropdown, .dropdown-list');
     if (!dropdown) {
         dropdown = document.createElement('div');
-        dropdown.className = 'dropdown-list customer-autocomplete-dropdown';
+        dropdown.className = 'dropdown-list directory-autocomplete-dropdown customer-autocomplete-dropdown';
         dropdown.style.cssText = 'display: none; position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 1050; max-height: 220px; overflow-y: auto; background: var(--bg-surface, #fff); border: 1px solid var(--border-color); border-radius: var(--radius-md, 8px); box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -4px rgba(0,0,0,0.1);';
         parent.appendChild(dropdown);
     }
+    return dropdown;
+}
 
-    if (query.length === 0) {
-        dropdown.style.display = 'none';
-        dropdown.innerHTML = '';
-        return;
-    }
+function handleDirectoryAutocomplete(kind, inputEl, tinInputId, addressInputId, contactInputId, termsSelectId) {
+    const cfg = DIRECTORY_AUTOCOMPLETE_CONFIG[kind];
+    if (!cfg || !inputEl) return;
+    const query = inputEl.value.trim();
+    const parent = inputEl.parentElement;
+    if (!parent) return;
+    const dropdown = getOrCreateDirectoryDropdown(parent);
 
-    const renderResults = (customers) => {
-        if (!Array.isArray(customers) || customers.length === 0) {
-            dropdown.innerHTML = '<div style="padding: 0.5rem 0.75rem; font-size: 0.8125rem; color: var(--text-muted);">No matching customers in directory</div>';
+    const renderResults = (records) => {
+        if (!Array.isArray(records) || records.length === 0) {
+            dropdown.innerHTML = `<div style="padding: 0.5rem 0.75rem; font-size: 0.8125rem; color: var(--text-muted);">${cfg.emptyText}</div>`;
             dropdown.style.display = 'block';
             return;
         }
 
-        dropdown.innerHTML = customers.map((c, idx) => {
-            const cName = c.name || c.Name || '';
-            const cCode = c.code || c.Code || '';
-            const cTin = c.tin_no || c.TINNo || '';
-            const cAddr = c.address || c.Address || '';
-            const cContact = c.contact_person || c.ContactPerson || '';
-            const cTerms = c.payment_terms || c.PaymentTerms || '';
+        dropdown.innerHTML = records.map((rec, idx) => {
+            const rName = rec.name || rec.Name || '';
+            const rCode = rec.code || rec.Code || '';
+            const rTin = rec.tin_no || rec.TINNo || '';
+            const rAddr = rec.address || rec.Address || '';
+            const rContact = rec.contact_person || rec.ContactPerson || '';
+            const rTerms = rec.payment_terms || rec.PaymentTerms || '';
             return `
             <div class="dropdown-item ${idx === 0 ? 'active' : ''}" 
                  style="padding: 0.5rem 0.75rem; cursor: pointer; border-bottom: 1px solid var(--border-color, #eee);"
-                 data-name="${escapeCustHtml(cName)}"
-                 data-tin="${escapeCustHtml(cTin)}"
-                 data-address="${escapeCustHtml(cAddr)}"
-                 data-contact="${escapeCustHtml(cContact)}"
-                 data-terms="${escapeCustHtml(cTerms)}"
-                 onmousedown="applyCustomerSelection(this, '${inputEl.id}', '${tinInputId || ''}', '${addressInputId || ''}', '${contactInputId || ''}', '${termsSelectId || ''}')">
-                <div style="font-weight: 600; font-size: 0.8125rem; color: var(--text-main);">${escapeCustHtml(cName)}</div>
+                 data-name="${escapeCustHtml(rName)}"
+                 data-tin="${escapeCustHtml(rTin)}"
+                 data-address="${escapeCustHtml(rAddr)}"
+                 data-contact="${escapeCustHtml(rContact)}"
+                 data-terms="${escapeCustHtml(rTerms)}"
+                 onmousedown="${cfg.applyFn}(this, '${inputEl.id}', '${tinInputId || ''}', '${addressInputId || ''}', '${contactInputId || ''}', '${termsSelectId || ''}')">
+                <div style="font-weight: 600; font-size: 0.8125rem; color: var(--text-main);">${escapeCustHtml(rName)}</div>
                 <div style="font-size: 0.75rem; color: var(--text-muted); display: flex; gap: 0.5rem; margin-top: 2px;">
-                    <span style="font-family: monospace; background: var(--bg-surface-elevated, #f1f5f9); padding: 0 4px; border-radius: 3px;">${escapeCustHtml(cCode)}</span>
-                    ${cTin ? `<span>• TIN: ${escapeCustHtml(cTin)}</span>` : ''}
-                    ${cAddr ? `<span>• ${escapeCustHtml(cAddr.length > 30 ? cAddr.slice(0, 30) + '...' : cAddr)}</span>` : ''}
+                    <span style="font-family: monospace; background: var(--bg-surface-elevated, #f1f5f9); padding: 0 4px; border-radius: 3px;">${escapeCustHtml(rCode)}</span>
+                    ${rTin ? `<span>• TIN: ${escapeCustHtml(rTin)}</span>` : ''}
+                    ${rAddr ? `<span>• ${escapeCustHtml(rAddr.length > 30 ? rAddr.slice(0, 30) + '...' : rAddr)}</span>` : ''}
                 </div>
             </div>
         `;
@@ -1097,14 +1119,14 @@ function handleCustomerAutocomplete(inputEl, tinInputId, addressInputId, contact
         dropdown.style.display = 'block';
     };
 
-    if (_customerSearchCache.has(query)) {
-        renderResults(_customerSearchCache.get(query));
+    if (cfg.cache.has(query)) {
+        renderResults(cfg.cache.get(query));
         return;
     }
 
-    clearTimeout(_custSearchDebounceTimer);
-    _custSearchDebounceTimer = setTimeout(() => {
-        fetch('/customers/search?q=' + encodeURIComponent(query) + '&limit=20&format=json', {
+    clearTimeout(_dirSearchDebounceTimers[kind]);
+    _dirSearchDebounceTimers[kind] = setTimeout(() => {
+        fetch(cfg.endpoint + '?q=' + encodeURIComponent(query) + '&limit=20&format=json', {
             headers: { 'Accept': 'application/json' }
         })
             .then(res => {
@@ -1113,24 +1135,24 @@ function handleCustomerAutocomplete(inputEl, tinInputId, addressInputId, contact
             })
             .then(data => {
                 if (Array.isArray(data)) {
-                    if (_customerSearchCache.size >= 100) {
-                        const firstKey = _customerSearchCache.keys().next().value;
-                        _customerSearchCache.delete(firstKey);
+                    if (cfg.cache.size >= 100) {
+                        const firstKey = cfg.cache.keys().next().value;
+                        cfg.cache.delete(firstKey);
                     }
-                    _customerSearchCache.set(query, data);
+                    cfg.cache.set(query, data);
                     if (inputEl.value.trim() === query) {
                         renderResults(data);
                     }
                 }
             })
-            .catch(err => console.error("Customer search error:", err));
+            .catch(err => console.error(cfg.errorLabel + ' search error:', err));
     }, 80);
 }
 
-function handleCustomerKeydown(event, inputEl, tinInputId, addressInputId, contactInputId, termsSelectId) {
-    const parent = inputEl.parentElement;
+function handleDirectoryKeydown(kind, event, inputEl, tinInputId, addressInputId, contactInputId, termsSelectId) {
+    const parent = inputEl && inputEl.parentElement;
     if (!parent) return;
-    const dropdown = parent.querySelector('.customer-autocomplete-dropdown, .dropdown-list');
+    const dropdown = parent.querySelector('.directory-autocomplete-dropdown, .customer-autocomplete-dropdown, .dropdown-list');
     if (!dropdown || dropdown.style.display === 'none') return;
 
     const items = Array.from(dropdown.querySelectorAll('.dropdown-item'));
@@ -1153,14 +1175,14 @@ function handleCustomerKeydown(event, inputEl, tinInputId, addressInputId, conta
     } else if (event.key === 'Enter') {
         event.preventDefault();
         if (activeIdx >= 0 && items[activeIdx]) {
-            applyCustomerSelection(items[activeIdx], inputEl.id, tinInputId, addressInputId, contactInputId, termsSelectId);
+            applyDirectorySelection(items[activeIdx], inputEl.id, tinInputId, addressInputId, contactInputId, termsSelectId);
         }
     } else if (event.key === 'Escape') {
         dropdown.style.display = 'none';
     }
 }
 
-function applyCustomerSelection(itemEl, nameInputId, tinInputId, addressInputId, contactInputId, termsSelectId) {
+function applyDirectorySelection(itemEl, nameInputId, tinInputId, addressInputId, contactInputId, termsSelectId) {
     const name = itemEl.getAttribute('data-name') || '';
     const tin = itemEl.getAttribute('data-tin') || '';
     const address = itemEl.getAttribute('data-address') || '';
@@ -1213,9 +1235,32 @@ function applyCustomerSelection(itemEl, nameInputId, tinInputId, addressInputId,
     if (dropdown) dropdown.style.display = 'none';
 }
 
+function handleCustomerAutocomplete(inputEl, tinInputId, addressInputId, contactInputId, termsSelectId) {
+    handleDirectoryAutocomplete('customer', inputEl, tinInputId, addressInputId, contactInputId, termsSelectId);
+}
+function handleCustomerKeydown(event, inputEl, tinInputId, addressInputId, contactInputId, termsSelectId) {
+    handleDirectoryKeydown('customer', event, inputEl, tinInputId, addressInputId, contactInputId, termsSelectId);
+}
+function applyCustomerSelection(itemEl, nameInputId, tinInputId, addressInputId, contactInputId, termsSelectId) {
+    applyDirectorySelection(itemEl, nameInputId, tinInputId, addressInputId, contactInputId, termsSelectId);
+}
+
+function handleSupplierAutocomplete(inputEl, tinInputId, addressInputId, contactInputId, termsSelectId) {
+    handleDirectoryAutocomplete('supplier', inputEl, tinInputId, addressInputId, contactInputId, termsSelectId);
+}
+function handleSupplierKeydown(event, inputEl, tinInputId, addressInputId, contactInputId, termsSelectId) {
+    handleDirectoryKeydown('supplier', event, inputEl, tinInputId, addressInputId, contactInputId, termsSelectId);
+}
+function applySupplierSelection(itemEl, nameInputId, tinInputId, addressInputId, contactInputId, termsSelectId) {
+    applyDirectorySelection(itemEl, nameInputId, tinInputId, addressInputId, contactInputId, termsSelectId);
+}
+
 window.handleCustomerAutocomplete = handleCustomerAutocomplete;
 window.handleCustomerKeydown = handleCustomerKeydown;
 window.applyCustomerSelection = applyCustomerSelection;
+window.handleSupplierAutocomplete = handleSupplierAutocomplete;
+window.handleSupplierKeydown = handleSupplierKeydown;
+window.applySupplierSelection = applySupplierSelection;
 
 window.addEventListener('scroll', function (evt) {
     if (evt && evt.target && evt.target.classList && evt.target.classList.contains('dropdown-list')) {

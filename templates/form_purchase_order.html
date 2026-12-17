@@ -59,9 +59,9 @@
         <div class="sheet-parties-grid">
             <div class="sheet-party-box">
                 <div class="sheet-party-heading" style="color: #047857;">VENDOR / SUPPLIER DETAILS</div>
-                <div class="sheet-form-row">
+                <div class="sheet-form-row" style="position: relative;">
                     <label class="sheet-field-label">Vendor Name:</label>
-                    <input type="text" id="vendor_name" class="sheet-input-clean" placeholder="Supplier / Vendor Company" style="flex: 1; font-weight: 600;">
+                    <input type="text" id="vendor_name" class="sheet-input-clean" placeholder="Supplier / Vendor Company" style="flex: 1; font-weight: 600;" autocomplete="off" onfocus="handleSupplierAutocomplete(this, 'vendor_tin', 'vendor_address', 'vendor_contact', 'po_terms')" oninput="handleSupplierAutocomplete(this, 'vendor_tin', 'vendor_address', 'vendor_contact', 'po_terms')" onkeydown="handleSupplierKeydown(event, this, 'vendor_tin', 'vendor_address', 'vendor_contact', 'po_terms')">
                 </div>
                 <div class="sheet-form-row">
                     <label class="sheet-field-label">Vendor TIN:</label>
