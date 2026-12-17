@@ -1,0 +1,434 @@
+{{ define "sale_receipt_modal.html" }}
+<div class="sr-modal-topbar" style="display:flex; justify-content:space-between; align-items:center; gap:1rem; margin-bottom:1rem; padding-bottom:0.75rem; border-bottom:1px solid var(--border-color);">
+    <div style="display:flex; flex-direction:column; gap:0.15rem;">
+        <span style="font-size:0.6875rem; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:#4f46e5;">Sales Receipt Detail</span>
+        <h3 style="margin:0; font-size:1.0625rem; font-weight:700; color:var(--text-main);">
+            {{ .Header.DocType }} · {{ .Header.DocNumber }}
+        </h3>
+    </div>
+    <button type="button" class="btn btn-secondary btn-sm" onclick="closeSaleReceiptModal()">✕ Close</button>
+</div>
+
+<div class="sr-modal-sheet">
+    <!-- Sheet Header -->
+    <div class="sr-sheet-header">
+        <div class="sr-sheet-company-info">
+            <div class="sr-sheet-logo-badge">R</div>
+            <div>
+                <h1 class="sr-sheet-company-title">RAV ENTERPRISES</h1>
+                <p class="sr-sheet-company-sub">Auto Parts, Hardware &amp; Industrial Solutions</p>
+                <p class="sr-sheet-meta-line">TIN: 123-456-789-000 · VAT Registered</p>
+                <p class="sr-sheet-meta-line">Tel: (02) 8123-4567 · Email: sales@rav.ph</p>
+            </div>
+        </div>
+        <div class="sr-sheet-doc-badge">
+            <div class="sr-sheet-doc-type">SALES RECEIPT</div>
+            <div class="sr-sheet-doc-row">
+                <span class="sr-sheet-label-sm">RECEIPT NO:</span>
+                <span class="sr-sheet-val-bold" style="color:#3730a3;">{{ .Header.DocNumber }}</span>
+            </div>
+            <div class="sr-sheet-doc-row">
+                <span class="sr-sheet-label-sm">DATE:</span>
+                <span class="sr-sheet-val">{{ .Header.DocDate.Format "2006-01-02" }}</span>
+            </div>
+            <div class="sr-sheet-doc-row">
+                <span class="sr-sheet-label-sm">DOC TYPE:</span>
+                <span class="sr-sheet-val">{{ .Header.DocType }}</span>
+            </div>
+        </div>
+    </div>
+
+    <hr class="sr-sheet-divider">
+
+    <!-- Parties Section: Customer & Sales Metadata -->
+    <div class="sr-sheet-parties-grid">
+        <div class="sr-sheet-party-box">
+            <div class="sr-sheet-party-heading">CUSTOMER / SOLD TO</div>
+            {{ $cust := derefStr .Header.CustomerName }}
+            {{ $tin := derefStr .Header.TINNo }}
+            {{ $addr := derefStr .Header.Address }}
+            <div class="sr-sheet-info-row">
+                <span class="sr-sheet-field-label">Customer Name:</span>
+                <span class="sr-sheet-field-value" style="font-weight:600;">{{ if $cust }}{{ $cust }}{{ else }}—{{ end }}</span>
+            </div>
+            <div class="sr-sheet-info-row">
+                <span class="sr-sheet-field-label">TIN No.:</span>
+                <span class="sr-sheet-field-value">{{ if $tin }}{{ $tin }}{{ else }}—{{ end }}</span>
+            </div>
+            <div class="sr-sheet-info-row">
+                <span class="sr-sheet-field-label">Address:</span>
+                <span class="sr-sheet-field-value">{{ if $addr }}{{ $addr }}{{ else }}—{{ end }}</span>
+            </div>
+        </div>
+
+        <div class="sr-sheet-party-box">
+            <div class="sr-sheet-party-heading">SALES ENCODING DETAILS</div>
+            <div class="sr-sheet-info-row">
+                <span class="sr-sheet-field-label">Supplier:</span>
+                <span class="sr-sheet-field-value">
+                    <span class="badge {{ if or (eq .Header.Supplier "ASCD") (eq .Header.Supplier "ascd") }}badge-success{{ else if or (eq .Header.Supplier "RENOWN") (eq .Header.Supplier "Renown") }}badge-primary{{ else }}badge-warning{{ end }}">{{ .Header.Supplier }}</span>
+                </span>
+            </div>
+            <div class="sr-sheet-info-row">
+                <span class="sr-sheet-field-label">Status:</span>
+                <span class="sr-sheet-field-value">
+                    <span class="badge {{ if or (eq .Header.DocStatus "Posted") (eq .Header.DocStatus "POSTED") }}badge-success{{ else if or (eq .Header.DocStatus "Cancelled/Return") (eq .Header.DocStatus "CANCELLED/RETURN") }}badge-danger{{ else }}badge-primary{{ end }}">{{ .Header.DocStatus }}</span>
+                </span>
+            </div>
+            <div class="sr-sheet-info-row">
+                <span class="sr-sheet-field-label">Ref PL / Items:</span>
+                <span class="sr-sheet-field-value">
+                    {{ if .RefPLs }}{{ .RefPLs }} · {{ end }}{{ len .Lines }} {{ if eq (len .Lines) 1 }}item{{ else }}items{{ end }}
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Items Table -->
+    <div class="sr-sheet-table-wrapper">
+        <table class="sr-sheet-items-table">
+            <thead>
+                <tr>
+                    <th style="width:40px; text-align:center;">#</th>
+                    <th>Item Description</th>
+                    <th style="width:130px;">Item Code</th>
+                    <th style="width:80px; text-align:center;">UOM</th>
+                    <th style="width:80px; text-align:right;">Qty</th>
+                    <th style="width:115px; text-align:right;">Unit Price</th>
+                    <th style="width:125px; text-align:right;">Total</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{ range $i, $line := .Lines }}
+                <tr>
+                    <td style="text-align:center; color:#64748b;">{{ add $i 1 }}</td>
+                    <td style="font-weight:500; color:#0f172a;">{{ $line.Description }}</td>
+                    <td style="color:#475569; font-family:monospace; font-size:0.75rem;">{{ $line.ItemCode }}</td>
+                    <td style="text-align:center;">{{ $line.UOM }}</td>
+                    <td style="text-align:right; font-variant-numeric:tabular-nums;">{{ $line.Qty }}</td>
+                    <td style="text-align:right; font-variant-numeric:tabular-nums;">₱{{ money $line.Price }}</td>
+                    <td style="text-align:right; font-weight:600; font-variant-numeric:tabular-nums; color:#0f172a;">₱{{ money $line.TotalSales }}</td>
+                </tr>
+                {{ end }}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Summary & Notes -->
+    <div class="sr-sheet-summary-grid">
+        <div class="sr-sheet-notes-box">
+            <div class="sr-sheet-party-heading">REMARKS / NOTES</div>
+            <div class="sr-sheet-notes-body">{{ if .Remarks }}{{ .Remarks }}{{ else }}No remarks recorded.{{ end }}</div>
+        </div>
+
+        <div class="sr-sheet-totals-box">
+            <div class="sr-totals-row">
+                <span class="sr-totals-label">Subtotal:</span>
+                <span class="sr-totals-value">₱{{ money .TotalSales }}</span>
+            </div>
+            {{ if .HasDeductions }}
+            {{ if ne .TotalPatong 0.0 }}
+            <div class="sr-totals-row">
+                <span class="sr-totals-label">Patong:</span>
+                <span class="sr-totals-value">₱{{ money .TotalPatong }}</span>
+            </div>
+            {{ end }}
+            {{ if ne .TotalPOSCharge 0.0 }}
+            <div class="sr-totals-row">
+                <span class="sr-totals-label">POS Charge:</span>
+                <span class="sr-totals-value">₱{{ money .TotalPOSCharge }}</span>
+            </div>
+            {{ end }}
+            {{ if ne .TotalWT2307 0.0 }}
+            <div class="sr-totals-row">
+                <span class="sr-totals-label">WT 2307:</span>
+                <span class="sr-totals-value">₱{{ money .TotalWT2307 }}</span>
+            </div>
+            {{ end }}
+            <div class="sr-totals-row">
+                <span class="sr-totals-label">Total Remit:</span>
+                <span class="sr-totals-value">₱{{ money .TotalRemit }}</span>
+            </div>
+            {{ end }}
+            <hr style="margin:0.4rem 0; border:none; border-top:1px solid #e2e8f0;">
+            <div class="sr-totals-row sr-grand-total">
+                <span class="sr-totals-label" style="font-weight:700; color:#0f172a;">TOTAL RECEIPT AMOUNT:</span>
+                <span class="sr-totals-value" style="font-weight:700; color:#4f46e5;">₱{{ money .TotalSales }}</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Signatures Section -->
+    <div class="sr-sheet-signatures">
+        <div class="sr-sig-block">
+            <div class="sr-sig-line"></div>
+            <div class="sr-sig-title">Prepared By</div>
+            <div class="sr-sig-subtitle">{{ if .PreparedBy }}{{ .PreparedBy }}{{ else }}Sales Representative{{ end }}</div>
+        </div>
+        <div class="sr-sig-block">
+            <div class="sr-sig-line"></div>
+            <div class="sr-sig-title">Approved By</div>
+            <div class="sr-sig-subtitle">Operations / Managing Director</div>
+        </div>
+        <div class="sr-sig-block">
+            <div class="sr-sig-line"></div>
+            <div class="sr-sig-title">Received By</div>
+            <div class="sr-sig-subtitle">Customer Signature &amp; Date</div>
+        </div>
+    </div>
+</div>
+
+<style>
+.sr-modal-sheet {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: var(--radius);
+    padding: 1.75rem 2rem;
+    color: #1e293b;
+}
+.sr-sheet-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1.25rem;
+}
+.sr-sheet-company-info {
+    display: flex;
+    gap: 0.9rem;
+    align-items: flex-start;
+}
+.sr-sheet-logo-badge {
+    width: 44px;
+    height: 44px;
+    background: linear-gradient(135deg, #4f46e5, #3730a3);
+    color: #ffffff;
+    font-weight: 900;
+    font-size: 1.35rem;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 2px 8px rgba(79, 70, 229, 0.3);
+}
+.sr-sheet-company-title {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: #0f172a;
+    letter-spacing: 0.02em;
+}
+.sr-sheet-company-sub {
+    margin: 0.1rem 0 0.3rem;
+    font-size: 0.8125rem;
+    color: #64748b;
+    font-weight: 500;
+}
+.sr-sheet-meta-line {
+    margin: 0;
+    font-size: 0.75rem;
+    color: #64748b;
+    line-height: 1.35;
+}
+.sr-sheet-doc-badge {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.3rem;
+    flex-shrink: 0;
+}
+.sr-sheet-doc-type {
+    font-size: 1.15rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: #4f46e5;
+    margin-bottom: 0.15rem;
+}
+.sr-sheet-doc-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+}
+.sr-sheet-label-sm {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    color: #64748b;
+    letter-spacing: 0.04em;
+    min-width: 80px;
+    text-align: right;
+    flex-shrink: 0;
+}
+.sr-sheet-val {
+    color: #0f172a;
+    font-weight: 500;
+}
+.sr-sheet-val-bold {
+    font-weight: 700;
+    font-size: 0.875rem;
+}
+.sr-sheet-divider {
+    margin: 1.25rem 0;
+    border: none;
+    border-top: 1px solid #e2e8f0;
+}
+.sr-sheet-parties-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.25rem;
+    margin-bottom: 1.25rem;
+}
+.sr-sheet-party-box {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 0.875rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+.sr-sheet-party-heading {
+    font-size: 0.6875rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #3730a3;
+    margin-bottom: 0.15rem;
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 0.3rem;
+}
+.sr-sheet-info-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+}
+.sr-sheet-field-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #475569;
+    width: 105px;
+    flex-shrink: 0;
+}
+.sr-sheet-field-value {
+    color: #0f172a;
+    word-break: break-word;
+}
+.sr-sheet-table-wrapper {
+    margin-bottom: 1.25rem;
+    overflow-x: auto;
+}
+.sr-sheet-items-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+}
+.sr-sheet-items-table th {
+    background: #f1f5f9;
+    color: #334155;
+    font-weight: 700;
+    font-size: 0.725rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    padding: 0.5rem 0.6rem;
+    border-top: 2px solid #cbd5e1;
+    border-bottom: 2px solid #cbd5e1;
+    text-align: left;
+}
+.sr-sheet-items-table td {
+    padding: 0.5rem 0.6rem;
+    border-bottom: 1px solid #e2e8f0;
+    vertical-align: middle;
+}
+.sr-sheet-summary-grid {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+.sr-sheet-notes-box {
+    display: flex;
+    flex-direction: column;
+}
+.sr-sheet-notes-body {
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 0.65rem 0.75rem;
+    font-size: 0.78125rem;
+    color: #334155;
+    background: #f8fafc;
+    line-height: 1.5;
+    min-height: 68px;
+    white-space: pre-wrap;
+}
+.sr-sheet-totals-box {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 0.875rem 1.125rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+.sr-totals-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.8125rem;
+}
+.sr-totals-label {
+    color: #475569;
+    font-weight: 500;
+}
+.sr-totals-value {
+    font-weight: 600;
+    color: #0f172a;
+    font-variant-numeric: tabular-nums;
+}
+.sr-grand-total {
+    font-size: 0.95rem;
+    padding-top: 0.2rem;
+}
+.sr-sheet-signatures {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2rem;
+    margin-top: 2.25rem;
+    padding-top: 0.75rem;
+}
+.sr-sig-block {
+    text-align: center;
+}
+.sr-sig-line {
+    border-bottom: 1px solid #64748b;
+    height: 1.5rem;
+    margin-bottom: 0.35rem;
+}
+.sr-sig-title {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #0f172a;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+.sr-sig-subtitle {
+    font-size: 0.6875rem;
+    color: #64748b;
+    margin-top: 0.15rem;
+}
+@media (max-width: 768px) {
+    .sr-modal-sheet {
+        padding: 1.15rem;
+    }
+    .sr-sheet-header, .sr-sheet-parties-grid, .sr-sheet-summary-grid, .sr-sheet-signatures {
+        grid-template-columns: 1fr;
+        flex-direction: column;
+    }
+    .sr-sheet-doc-badge {
+        align-items: flex-start;
+    }
+    .sr-sheet-doc-badge .sr-sheet-label-sm {
+        text-align: left;
+    }
+}
+</style>
+{{ end }}

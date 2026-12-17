@@ -857,3 +857,92 @@ func (app *App) UpdateSalesStatusHandler(w http.ResponseWriter, r *http.Request)
 	}
 }
 
+// SaleReceiptModalHandler renders the receipt detail modal for a sale's document number,
+// grouping all line items sharing the same doc_number and doc_type.
+func (app *App) SaleReceiptModalHandler(w http.ResponseWriter, r *http.Request) {
+	idStr := r.PathValue("id")
+	id, err := strconv.Atoi(idStr)
+	if err != nil || id <= 0 {
+		http.Error(w, "Invalid sale ID", http.StatusBadRequest)
+		return
+	}
+
+	const selectCols = `
+		SELECT s.id, s.doc_type, s.doc_status, s.doc_date, s.doc_number,
+		       COALESCE(s.customer_name, '') as customer_name,
+		       COALESCE(s.tin_no, '') as tin_no,
+		       COALESCE(s.address, '') as address,
+		       s.supplier, s.item_id, s.qty,
+		       COALESCE(s.uom, '') as uom,
+		       s.price, s.total_sales, s.cost, s.total_cost,
+		       COALESCE(s.patong, 0.0) as patong,
+		       COALESCE(s.pos_charge, 0.0) as pos_charge,
+		       COALESCE(s.wt_2307, 0.0) as wt_2307,
+		       COALESCE(s.total_remit, 0.0) as total_remit,
+		       COALESCE(s.profit, 0.0) as profit,
+		       COALESCE(s.profit_margin, 0.0) as profit_margin,
+		       COALESCE(s.remarks, '') as remarks,
+		       COALESCE(s.ref_pl, '') as ref_pl,
+		       i.code as item_code, i.description as item_description
+		FROM sales_details s
+		JOIN items i ON s.item_id = i.id
+	`
+
+	var target models.SalesDetailWithItem
+	if err := db.DB.Get(&target, selectCols+" WHERE s.id = ?", id); err != nil {
+		http.Error(w, "Sale record not found", http.StatusNotFound)
+		return
+	}
+
+	var lines []models.SalesDetailWithItem
+	if strings.TrimSpace(target.DocNumber) != "" {
+		if err := db.DB.Select(&lines, selectCols+" WHERE s.doc_number = ? AND s.doc_type = ? ORDER BY s.id ASC", target.DocNumber, target.DocType); err != nil || len(lines) == 0 {
+			lines = []models.SalesDetailWithItem{target}
+		}
+	} else {
+		lines = []models.SalesDetailWithItem{target}
+	}
+
+	var totalSales, totalPatong, totalPOSCharge, totalWT2307, totalRemit float64
+	var remarksList, refPLList []string
+	seenRemarks := make(map[string]bool)
+	seenRefPL := make(map[string]bool)
+
+	for _, line := range lines {
+		totalSales += line.TotalSales
+		totalPatong += line.Patong
+		totalPOSCharge += line.POSCharge
+		totalWT2307 += line.WT2307
+		totalRemit += line.TotalRemit
+		if rem := strings.TrimSpace(line.Remarks); rem != "" && !seenRemarks[rem] {
+			seenRemarks[rem] = true
+			remarksList = append(remarksList, rem)
+		}
+		if line.RefPL != nil {
+			if pl := strings.TrimSpace(*line.RefPL); pl != "" && !seenRefPL[pl] {
+				seenRefPL[pl] = true
+				refPLList = append(refPLList, pl)
+			}
+		}
+	}
+
+	preparedBy := ""
+	if user := GetCurrentUser(r); user != nil {
+		preparedBy = user.User.FullName
+	}
+
+	app.Render(w, "sale_receipt_modal.html", map[string]interface{}{
+		"Header":         target,
+		"Lines":          lines,
+		"TotalSales":     totalSales,
+		"TotalPatong":    totalPatong,
+		"TotalPOSCharge": totalPOSCharge,
+		"TotalWT2307":    totalWT2307,
+		"TotalRemit":     totalRemit,
+		"HasDeductions":  totalPatong != 0 || totalPOSCharge != 0 || totalWT2307 != 0,
+		"Remarks":        strings.Join(remarksList, "\n"),
+		"RefPLs":         strings.Join(refPLList, ", "),
+		"PreparedBy":     preparedBy,
+	})
+}
+

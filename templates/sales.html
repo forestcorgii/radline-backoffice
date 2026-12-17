@@ -4,6 +4,17 @@
 
 {{ define "content" }}
 
+<!-- ===== Sale Receipt Detail Modal ===== -->
+<div id="sale-receipt-modal"
+    style="display:none; position:fixed; inset:0; z-index:100000; align-items:center; justify-content:center; padding:1rem;">
+    <div style="position:absolute; inset:0; background:rgba(15, 23, 42, 0.45); backdrop-filter:blur(4px);"
+        onclick="closeSaleReceiptModal()"></div>
+    <div class="alert-dialog-content"
+        style="position:relative; z-index:1; width:100%; max-width:960px; max-height:92vh; overflow-y:auto; margin:0; padding:1.25rem 1.5rem;">
+        <div id="sale-receipt-modal-body"></div>
+    </div>
+</div>
+
 
 <!-- Encode Sales Form Card (hidden by default, shown when + Encode Sales is clicked) -->
 <div class="card mb-4" id="encode-sales-card" style="display: none;">
@@ -914,6 +925,29 @@
         const searchInput = document.querySelector('input[name="search"]');
         if (searchInput) {
             htmx.trigger(searchInput, 'search');
+        }
+    }, _pageSig);
+
+    window.openSaleReceiptModal = function () {
+        const modal = document.getElementById('sale-receipt-modal');
+        if (modal) {
+            modal.style.display = 'flex';
+        }
+    };
+
+    window.closeSaleReceiptModal = function () {
+        const modal = document.getElementById('sale-receipt-modal');
+        if (modal) {
+            modal.style.display = 'none';
+        }
+    };
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            const modal = document.getElementById('sale-receipt-modal');
+            if (modal && modal.style.display === 'flex') {
+                window.closeSaleReceiptModal();
+            }
         }
     }, _pageSig);
     }) ();

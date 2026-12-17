@@ -27,12 +27,13 @@
         <!-- Sheet Header -->
         <div class="sheet-header">
             <div class="sheet-company-info">
-                <div class="sheet-logo-badge">R</div>
+                <div class="sheet-logo-badge">{{ .Company.Initial }}</div>
                 <div>
-                    <h1 class="sheet-company-title">RAV ENTERPRISES</h1>
-                    <p class="sheet-company-sub">Auto Parts, Hardware & Industrial Solutions</p>
-                    <p class="sheet-meta-line">TIN: 123-456-789-000 · VAT Registered</p>
-                    <p class="sheet-meta-line">Tel: (02) 8123-4567 · Email: sales@rav.ph</p>
+                    <h1 class="sheet-company-title">{{ .Company.Name }}</h1>
+                    {{ if .Company.Tagline }}<p class="sheet-company-sub">{{ .Company.Tagline }}</p>{{ end }}
+                    {{ if .Company.TIN }}<p class="sheet-meta-line">TIN: {{ .Company.TIN }}</p>{{ end }}
+                    {{ if .Company.Address }}<p class="sheet-meta-line">{{ .Company.Address }}</p>{{ end }}
+                    {{ if or .Company.Phone .Company.Email }}<p class="sheet-meta-line">{{ if .Company.Phone }}Tel: {{ .Company.Phone }}{{ end }}{{ if and .Company.Phone .Company.Email }} · {{ end }}{{ if .Company.Email }}Email: {{ .Company.Email }}{{ end }}</p>{{ end }}
                 </div>
             </div>
             <div class="sheet-doc-badge">

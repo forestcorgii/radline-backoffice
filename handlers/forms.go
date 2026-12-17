@@ -45,6 +45,7 @@ func (app *App) QuotationFormHandler(w http.ResponseWriter, r *http.Request) {
 		"DefaultQuoteNo": defaultQuoteNo,
 		"CurrentDate":    now.Format("2006-01-02"),
 		"PreparedBy":     preparedBy,
+		"Company":        getCompanyDetails(),
 	})
 }
 
@@ -71,6 +72,7 @@ func (app *App) PurchaseOrderFormHandler(w http.ResponseWriter, r *http.Request)
 		"DefaultPONo": defaultPONo,
 		"CurrentDate": now.Format("2006-01-02"),
 		"PreparedBy":  preparedBy,
+		"Company":     getCompanyDetails(),
 	})
 }
 
@@ -319,6 +321,7 @@ func (app *App) SalesReceiptFormHandler(w http.ResponseWriter, r *http.Request) 
 		"DefaultReceiptNo": nextSalesReceiptNumber(now),
 		"CurrentDate":      now.Format("2006-01-02"),
 		"PreparedBy":       preparedBy,
+		"Company":          getCompanyDetails(),
 	})
 }
 

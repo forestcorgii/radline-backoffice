@@ -34,12 +34,13 @@
         <!-- Sheet Header -->
         <div class="sheet-header">
             <div class="sheet-company-info">
-                <div class="sheet-logo-badge" style="background: linear-gradient(135deg, #4f46e5, #3730a3);">R</div>
+                <div class="sheet-logo-badge" style="background: linear-gradient(135deg, #4f46e5, #3730a3);">{{ .Company.Initial }}</div>
                 <div>
-                    <h1 class="sheet-company-title">RAV ENTERPRISES</h1>
-                    <p class="sheet-company-sub">Auto Parts, Hardware & Industrial Solutions</p>
-                    <p class="sheet-meta-line">TIN: 123-456-789-000 · VAT Registered</p>
-                    <p class="sheet-meta-line">Tel: (02) 8123-4567 · Email: sales@rav.ph</p>
+                    <h1 class="sheet-company-title">{{ .Company.Name }}</h1>
+                    {{ if .Company.Tagline }}<p class="sheet-company-sub">{{ .Company.Tagline }}</p>{{ end }}
+                    {{ if .Company.TIN }}<p class="sheet-meta-line">TIN: {{ .Company.TIN }}</p>{{ end }}
+                    {{ if .Company.Address }}<p class="sheet-meta-line">{{ .Company.Address }}</p>{{ end }}
+                    {{ if or .Company.Phone .Company.Email }}<p class="sheet-meta-line">{{ if .Company.Phone }}Tel: {{ .Company.Phone }}{{ end }}{{ if and .Company.Phone .Company.Email }} · {{ end }}{{ if .Company.Email }}Email: {{ .Company.Email }}{{ end }}</p>{{ end }}
                 </div>
             </div>
             <div class="sheet-doc-badge">
@@ -50,11 +51,11 @@
                 </div>
                 <div class="sheet-doc-date-row">
                     <span class="sheet-label-sm">DATE:</span>
-                    <input type="date" id="sr_doc_date" class="sheet-input-clean" value="{{ .CurrentDate }}" style="width: 140px; text-align: right;">
+                    <input type="date" id="sr_doc_date" class="sheet-input-clean" value="{{ .CurrentDate }}" style="width: 150px; text-align: right;">
                 </div>
                 <div class="sheet-doc-date-row">
                     <span class="sheet-label-sm">DOC TYPE:</span>
-                    <select id="sr_doc_type" class="sheet-input-clean" style="width: 140px; text-align: right;">
+                    <select id="sr_doc_type" class="sheet-input-clean" style="width: 150px; text-align: right;">
                         <option value="SI" selected>Sales Invoice (SI)</option>
                         <option value="DR">Delivery Receipt (DR)</option>
                         <option value="SR">Sales Receipt (SR)</option>
@@ -117,8 +118,8 @@
                         <th style="width: 40px; text-align: center;">#</th>
                         <th>Item Description</th>
                         <th style="width: 140px;">Item Code</th>
-                        <th style="width: 85px; text-align: center;">UOM</th>
-                        <th style="width: 90px; text-align: right;">Qty</th>
+                        <th style="width: 95px; min-width: 95px; text-align: center;">UOM</th>
+                        <th style="width: 95px; min-width: 95px; text-align: right;">Qty</th>
                         <th style="width: 120px; text-align: right;">Unit Price</th>
                         <th style="width: 130px; text-align: right;">Total</th>
                         <th style="width: 45px; text-align: center;" class="no-print"></th>
@@ -321,6 +322,9 @@
     font-weight: 700;
     color: #64748b;
     letter-spacing: 0.04em;
+    min-width: 80px;
+    text-align: right;
+    flex-shrink: 0;
 }
 .sheet-divider {
     margin: 1.5rem 0;
@@ -363,6 +367,7 @@
     flex-shrink: 0;
 }
 .sheet-input-clean {
+    box-sizing: border-box;
     border: 1px solid #cbd5e1;
     border-radius: 4px;
     padding: 0.25rem 0.45rem;
@@ -403,6 +408,7 @@
     vertical-align: middle;
 }
 .sheet-input-table {
+    box-sizing: border-box;
     width: 100%;
     border: 1px solid transparent;
     border-radius: 4px;
@@ -412,6 +418,10 @@
     background: transparent;
     font-family: inherit;
     transition: all 0.15s;
+}
+.sheet-input-table.item-uom-input,
+.sheet-input-table.item-qty-input {
+    min-width: 78px;
 }
 .sheet-input-table:hover {
     background: #f8fafc;
@@ -575,6 +585,9 @@
     }
     .sheet-doc-badge {
         align-items: flex-start;
+    }
+    .sheet-doc-badge .sheet-label-sm {
+        text-align: left;
     }
 }
 </style>

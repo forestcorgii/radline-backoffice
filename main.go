@@ -187,10 +187,12 @@ func main() {
 	mux.HandleFunc("DELETE /sales/delete/{id}", app.RequirePermission(domain.PermSalesDelete, app.DeleteSalesHandler))
 	mux.HandleFunc("GET /sales/item-row-details", app.RequirePermission(domain.PermSalesView, app.SaleItemRowDetailsHandler))
 	mux.HandleFunc("GET /sales/item-defaults", app.RequirePermission(domain.PermSalesView, app.SaleItemDefaultsJSONHandler))
+	mux.HandleFunc("GET /sales/receipt/{id}", app.RequirePermission(domain.PermSalesView, app.SaleReceiptModalHandler))
 
 	// Settings CRUD
 	mux.HandleFunc("GET /settings", app.RequirePermission(domain.PermSettingsView, app.SettingsHandler))
 	mux.HandleFunc("GET /settings/system", app.RequirePermission(domain.PermSettingsView, app.SystemSettingsHandler))
+	mux.HandleFunc("POST /settings/company", app.RequirePermission(domain.PermSettingsEdit, app.SaveCompanyDetailsHandler))
 	mux.HandleFunc("POST /settings/deepseek", app.RequirePermission(domain.PermSettingsEdit, app.SaveDeepSeekConfigHandler))
 	mux.HandleFunc("GET /uom-settings", app.RequirePermission(domain.PermSettingsView, app.UomSettingsHandler))
 	mux.HandleFunc("GET /uom-settings/new", app.RequirePermission(domain.PermSettingsEdit, app.NewUomSettingPageHandler))
@@ -372,7 +374,7 @@ func parseTemplates() map[string]*template.Template {
 		"uom_setting_row.html", "uom_setting_rows.html", "uom_setting_edit_row.html", "uom_settings_results.html",
 		"uom_row.html", "uom_rows.html", "uoms_results.html", "uom_select.html",
 		"receipt_scanner_results.html",
-		"sale_row.html", "sale_edit_row.html",
+		"sale_row.html", "sale_edit_row.html", "sale_receipt_modal.html",
 		"activity_logs_results.html",
 		"dashboard_trends.html", "dashboard_top_products.html",
 	}

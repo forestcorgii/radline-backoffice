@@ -27,12 +27,13 @@
         <!-- Sheet Header -->
         <div class="sheet-header">
             <div class="sheet-company-info">
-                <div class="sheet-logo-badge" style="background: linear-gradient(135deg, #10b981, #047857);">R</div>
+                <div class="sheet-logo-badge" style="background: linear-gradient(135deg, #10b981, #047857);">{{ .Company.Initial }}</div>
                 <div>
-                    <h1 class="sheet-company-title">RAV ENTERPRISES</h1>
-                    <p class="sheet-company-sub">Procurement & Warehouse Operations</p>
-                    <p class="sheet-meta-line">TIN: 123-456-789-000 · VAT Registered</p>
-                    <p class="sheet-meta-line">Tel: (02) 8123-4567 · Email: procurement@rav.ph</p>
+                    <h1 class="sheet-company-title">{{ .Company.Name }}</h1>
+                    {{ if .Company.Tagline }}<p class="sheet-company-sub">{{ .Company.Tagline }}</p>{{ end }}
+                    {{ if .Company.TIN }}<p class="sheet-meta-line">TIN: {{ .Company.TIN }}</p>{{ end }}
+                    {{ if .Company.Address }}<p class="sheet-meta-line">{{ .Company.Address }}</p>{{ end }}
+                    {{ if or .Company.Phone .Company.Email }}<p class="sheet-meta-line">{{ if .Company.Phone }}Tel: {{ .Company.Phone }}{{ end }}{{ if and .Company.Phone .Company.Email }} · {{ end }}{{ if .Company.Email }}Email: {{ .Company.Email }}{{ end }}</p>{{ end }}
                 </div>
             </div>
             <div class="sheet-doc-badge">
@@ -80,7 +81,7 @@
                 <div class="sheet-party-heading" style="color: #047857;">DELIVERY & PAYMENT SPECIFICATIONS</div>
                 <div class="sheet-form-row">
                     <label class="sheet-field-label">Deliver To:</label>
-                    <input type="text" id="po_ship_to" class="sheet-input-clean" value="RAV Main Warehouse, Gate 2" style="flex: 1;">
+                    <input type="text" id="po_ship_to" class="sheet-input-clean" value="{{ .Company.Address }}" style="flex: 1;">
                 </div>
                 <div class="sheet-form-row">
                     <label class="sheet-field-label">Payment Terms:</label>

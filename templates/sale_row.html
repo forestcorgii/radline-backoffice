@@ -32,7 +32,17 @@
     <div class="td" data-col="doc_date">{{ .DocDate.Format "2006-01-02" }}</div>
     <div class="td" data-col="doc_type_number">
         <span class="badge badge-secondary">{{ .DocType }}</span>
-        {{ .DocNumber }}
+        {{ if .DocNumber }}
+        <a href="javascript:void(0)"
+           hx-get="/sales/receipt/{{ .ID }}"
+           hx-target="#sale-receipt-modal-body"
+           hx-swap="innerHTML"
+           hx-on::after-request="if(event.detail.successful) openSaleReceiptModal()"
+           style="color: var(--primary-color); font-weight: 600; text-decoration: none; cursor: pointer;"
+           onmouseover="this.style.textDecoration='underline'"
+           onmouseout="this.style.textDecoration='none'"
+           title="View Sales Receipt ({{ .DocNumber }})">{{ .DocNumber }}</a>
+        {{ else }}—{{ end }}
     </div>
     {{ $cust := derefStr .CustomerName }}<div class="td" data-col="customer_name">{{ if $cust }}{{ $cust }}{{ else }}—{{ end }}</div>
     {{ $tin := derefStr .TINNo }}<div class="td" data-col="tin_no">{{ if $tin }}{{ $tin }}{{ else }}—{{ end }}</div>

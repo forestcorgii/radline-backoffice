@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"rav/db"
+	"rav/domain"
 	"rav/models"
 )
 
@@ -114,15 +115,107 @@ func (app *App) SettingsHandler(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/brands", http.StatusSeeOther)
 }
 
+// getCompanyDetails retrieves global company details from system_settings, falling back to defaults if unconfigured.
+func getCompanyDetails() domain.CompanyDetails {
+	name := db.GetSystemSetting("company_name")
+	if strings.TrimSpace(name) == "" {
+		return domain.DefaultCompanyDetails()
+	}
+	return domain.CompanyDetails{
+		Name:    name,
+		Tagline: db.GetSystemSetting("company_tagline"),
+		TIN:     db.GetSystemSetting("company_tin"),
+		Address: db.GetSystemSetting("company_address"),
+		Phone:   db.GetSystemSetting("company_phone"),
+		Email:   db.GetSystemSetting("company_email"),
+	}
+}
+
 // SystemSettingsHandler renders system and AI vision configurations
 func (app *App) SystemSettingsHandler(w http.ResponseWriter, r *http.Request) {
 	dsConfig := getDeepSeekConfigMasked()
 	data := struct {
 		DeepSeekConfig DeepSeekConfig
+		Company        domain.CompanyDetails
 	}{
 		DeepSeekConfig: dsConfig,
+		Company:        getCompanyDetails(),
 	}
 	app.RenderPage(w, r, "system_settings.html", data)
+}
+
+// SaveCompanyDetailsHandler validates and persists global company details in system_settings
+func (app *App) SaveCompanyDetailsHandler(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		setHXTriggerToast(w, "error", "Invalid form data.")
+		http.Error(w, "Invalid form data", http.StatusBadRequest)
+		return
+	}
+
+	company, err := domain.NewCompanyDetails(
+		r.FormValue("company_name"),
+		r.FormValue("company_tagline"),
+		r.FormValue("company_tin"),
+		r.FormValue("company_address"),
+		r.FormValue("company_phone"),
+		r.FormValue("company_email"),
+	)
+	if err != nil {
+		setHXTriggerToast(w, "error", err.Error())
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	if db.DB == nil {
+		setHXTriggerToast(w, "error", "Database is not initialized.")
+		http.Error(w, "Database is not initialized", http.StatusInternalServerError)
+		return
+	}
+
+	tx, err := db.DB.Beginx()
+	if err != nil {
+		log.Printf("SaveCompanyDetailsHandler begin tx error: %v", err)
+		setHXTriggerToast(w, "error", "Failed to save company details.")
+		http.Error(w, "Failed to save company details", http.StatusInternalServerError)
+		return
+	}
+	defer tx.Rollback()
+
+	upsertQuery := `
+		INSERT INTO system_settings (key, value)
+		VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value
+	`
+	entries := []struct {
+		key string
+		val string
+	}{
+		{"company_name", company.Name},
+		{"company_tagline", company.Tagline},
+		{"company_tin", company.TIN},
+		{"company_address", company.Address},
+		{"company_phone", company.Phone},
+		{"company_email", company.Email},
+	}
+	for _, e := range entries {
+		if _, err := tx.Exec(upsertQuery, e.key, e.val); err != nil {
+			log.Printf("SaveCompanyDetailsHandler save %s error: %v", e.key, err)
+			setHXTriggerToast(w, "error", "Failed to save company details.")
+			http.Error(w, "Failed to save company details", http.StatusInternalServerError)
+			return
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		log.Printf("SaveCompanyDetailsHandler commit error: %v", err)
+		setHXTriggerToast(w, "error", "Failed to commit company details.")
+		http.Error(w, "Failed to commit company details", http.StatusInternalServerError)
+		return
+	}
+
+	app.LogActivity(r, "UPDATE", "company_settings", "company", fmt.Sprintf("Updated global company details (%s)", company.Name))
+	setHXTriggerToast(w, "success", "Company details saved successfully!")
+	w.WriteHeader(http.StatusOK)
 }
 
 // SaveDeepSeekConfigHandler updates DeepSeek Vision API configuration in system_settings

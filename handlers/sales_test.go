@@ -25,7 +25,7 @@ func parseSalesTemplatesForTest() map[string]*template.Template {
 		templates[page] = t
 	}
 
-	fragments := []string{"sales_results.html", "sales_rows.html", "sale_row.html", "sale_edit_row.html", "sale_item_row.html"}
+	fragments := []string{"sales_results.html", "sales_rows.html", "sale_row.html", "sale_edit_row.html", "sale_item_row.html", "sale_receipt_modal.html"}
 	for _, frag := range fragments {
 		t := template.New(frag).Funcs(funcMap)
 		files := []string{"../templates/" + frag}
@@ -224,6 +224,80 @@ func TestSalesPageNavigation(t *testing.T) {
 	app.SalesHandler(wSPA, reqSPA)
 	if wSPA.Code != http.StatusOK {
 		t.Fatalf("Expected 200 OK for SPA navigation GET /sales, got %d. Body: %s", wSPA.Code, wSPA.Body.String())
+	}
+	if !strings.Contains(wSPA.Body.String(), `hx-get="/sales/receipt/`) {
+		t.Errorf("Expected Doc Number receipt modal link in sales page output")
+	}
+}
+
+func TestSaleReceiptModalHandler(t *testing.T) {
+	setupIsolatedTestDB(t)
+	itemID := seedSalesTestFixture(t)
+
+	// Add a second line item under the same doc_number and doc_type
+	var itemID2 int
+	if err := db.DB.QueryRow("INSERT INTO items (code, description, default_uom) VALUES ('SALE-02', 'Second Sale Item', 'PCS') RETURNING id").Scan(&itemID2); err != nil {
+		t.Fatalf("Failed to seed second item: %v", err)
+	}
+	if _, err := db.DB.Exec(`
+		INSERT INTO sales_details (doc_type, doc_status, doc_date, doc_number, customer_name, tin_no, address, supplier, item_id, qty, uom, price, total_sales, cost, total_cost, patong, pos_charge, wt_2307, total_remit, profit, profit_margin, remarks, ref_pl)
+		VALUES ('SI', 'Posted', '2026-01-10', 'SI-TEST-1', 'Test Customer', '123-456', 'Manila', 'ASCD', ?, 3, 'PCS', 50.0, 150.0, 30.0, 90.0, 0, 0, 0, 150.0, 60.0, 40.0, 'Rush order', 'PL-SALE-1')
+	`, itemID2); err != nil {
+		t.Fatalf("Failed to seed second sales_detail: %v", err)
+	}
+	_ = itemID
+
+	var firstID int
+	if err := db.DB.Get(&firstID, "SELECT id FROM sales_details WHERE doc_number = 'SI-TEST-1' ORDER BY id ASC LIMIT 1"); err != nil {
+		t.Fatalf("Failed to query first sale ID: %v", err)
+	}
+
+	app := &App{
+		Templates: parseSalesTemplatesForTest(),
+	}
+
+	// 1. Valid receipt modal request
+	req := httptest.NewRequest("GET", "/sales/receipt/"+strconv.Itoa(firstID), nil)
+	req.SetPathValue("id", strconv.Itoa(firstID))
+	w := httptest.NewRecorder()
+	app.SaleReceiptModalHandler(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("Expected 200 OK, got %d. Body: %s", w.Code, w.Body.String())
+	}
+	body := w.Body.String()
+	for _, expected := range []string{
+		"SI-TEST-1",
+		"Test Customer",
+		"123-456",
+		"Manila",
+		"Test Sale Item",
+		"Second Sale Item",
+		"₱410.00",
+		"Rush order",
+		"PL-SALE-1",
+	} {
+		if !strings.Contains(body, expected) {
+			t.Errorf("Expected %q in receipt modal output, got:\n%s", expected, body)
+		}
+	}
+
+	// 2. Invalid ID
+	reqBad := httptest.NewRequest("GET", "/sales/receipt/abc", nil)
+	reqBad.SetPathValue("id", "abc")
+	wBad := httptest.NewRecorder()
+	app.SaleReceiptModalHandler(wBad, reqBad)
+	if wBad.Code != http.StatusBadRequest {
+		t.Errorf("Expected 400 Bad Request, got %d", wBad.Code)
+	}
+
+	// 3. Non-existent ID
+	reqNotFound := httptest.NewRequest("GET", "/sales/receipt/999999", nil)
+	reqNotFound.SetPathValue("id", "999999")
+	wNotFound := httptest.NewRecorder()
+	app.SaleReceiptModalHandler(wNotFound, reqNotFound)
+	if wNotFound.Code != http.StatusNotFound {
+		t.Errorf("Expected 404 Not Found, got %d", wNotFound.Code)
 	}
 }
 
