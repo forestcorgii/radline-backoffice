@@ -208,6 +208,9 @@ func InitDB(datasource string) error {
 		if err := EnsureCustomersTable(); err != nil {
 			return err
 		}
+		if err := EnsureSuppliersTable(); err != nil {
+			return err
+		}
 		if err := seedDefaults(); err != nil {
 			return err
 		}
@@ -781,6 +784,23 @@ func createSchemaSQLite() error {
 
 	CREATE INDEX IF NOT EXISTS idx_customers_code ON customers(code);
 	CREATE INDEX IF NOT EXISTS idx_customers_name ON customers(name);
+
+	CREATE TABLE IF NOT EXISTS suppliers (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		code TEXT UNIQUE NOT NULL,
+		name TEXT NOT NULL,
+		tin_no TEXT NOT NULL DEFAULT '',
+		address TEXT NOT NULL DEFAULT '',
+		contact_person TEXT NOT NULL DEFAULT '',
+		phone TEXT NOT NULL DEFAULT '',
+		email TEXT NOT NULL DEFAULT '',
+		payment_terms TEXT NOT NULL DEFAULT 'Net 30 Days',
+		notes TEXT NOT NULL DEFAULT '',
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_suppliers_code ON suppliers(code);
+	CREATE INDEX IF NOT EXISTS idx_suppliers_name ON suppliers(name);
 	`
 	_, err := DB.DB.Exec(schema)
 	if err != nil {
@@ -1046,6 +1066,23 @@ func createSchemaPostgres() error {
 	CREATE INDEX IF NOT EXISTS idx_customers_code ON customers(code);
 	CREATE INDEX IF NOT EXISTS idx_customers_name ON customers(name);
 
+	CREATE TABLE IF NOT EXISTS suppliers (
+		id SERIAL PRIMARY KEY,
+		code TEXT UNIQUE NOT NULL,
+		name TEXT NOT NULL,
+		tin_no TEXT NOT NULL DEFAULT '',
+		address TEXT NOT NULL DEFAULT '',
+		contact_person TEXT NOT NULL DEFAULT '',
+		phone TEXT NOT NULL DEFAULT '',
+		email TEXT NOT NULL DEFAULT '',
+		payment_terms TEXT NOT NULL DEFAULT 'Net 30 Days',
+		notes TEXT NOT NULL DEFAULT '',
+		created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_suppliers_code ON suppliers(code);
+	CREATE INDEX IF NOT EXISTS idx_suppliers_name ON suppliers(name);
+
 	CREATE OR REPLACE FUNCTION substr(val timestamptz, s int, l int) RETURNS text AS $$
 	SELECT substr(to_char(val AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'), s, l);
 	$$ LANGUAGE SQL STABLE;
@@ -1086,6 +1123,9 @@ func seedDefaults() error {
 		return err
 	}
 	seedGoalsAndRemindersDefaults()
+	if err := seedSuppliersDefaults(); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -1216,6 +1256,88 @@ func EnsureCustomersTable() error {
 		CREATE INDEX IF NOT EXISTS idx_customers_name ON customers(name);
 	`)
 	return err
+}
+
+// EnsureSuppliersTable guarantees the suppliers table and indexes exist
+func EnsureSuppliersTable() error {
+	if DB == nil {
+		return nil
+	}
+	if DB.IsPostgres() {
+		_, err := DB.Exec(`
+			CREATE TABLE IF NOT EXISTS suppliers (
+				id SERIAL PRIMARY KEY,
+				code TEXT UNIQUE NOT NULL,
+				name TEXT NOT NULL,
+				tin_no TEXT NOT NULL DEFAULT '',
+				address TEXT NOT NULL DEFAULT '',
+				contact_person TEXT NOT NULL DEFAULT '',
+				phone TEXT NOT NULL DEFAULT '',
+				email TEXT NOT NULL DEFAULT '',
+				payment_terms TEXT NOT NULL DEFAULT 'Net 30 Days',
+				notes TEXT NOT NULL DEFAULT '',
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+			);
+			CREATE INDEX IF NOT EXISTS idx_suppliers_code ON suppliers(code);
+			CREATE INDEX IF NOT EXISTS idx_suppliers_name ON suppliers(name);
+		`)
+		return err
+	}
+	_, err := DB.Exec(`
+		CREATE TABLE IF NOT EXISTS suppliers (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			code TEXT UNIQUE NOT NULL,
+			name TEXT NOT NULL,
+			tin_no TEXT NOT NULL DEFAULT '',
+			address TEXT NOT NULL DEFAULT '',
+			contact_person TEXT NOT NULL DEFAULT '',
+			phone TEXT NOT NULL DEFAULT '',
+			email TEXT NOT NULL DEFAULT '',
+			payment_terms TEXT NOT NULL DEFAULT 'Net 30 Days',
+			notes TEXT NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE INDEX IF NOT EXISTS idx_suppliers_code ON suppliers(code);
+		CREATE INDEX IF NOT EXISTS idx_suppliers_name ON suppliers(name);
+	`)
+	return err
+}
+
+func seedSuppliersDefaults() error {
+	if DB == nil {
+		return nil
+	}
+	var count int
+	if err := DB.Get(&count, "SELECT COUNT(*) FROM suppliers"); err != nil {
+		return fmt.Errorf("failed to check suppliers count: %w", err)
+	}
+	if count > 0 {
+		return nil
+	}
+
+	defaults := []string{"ASCD", "RENOWN", "OTHER"}
+	for _, code := range defaults {
+		if _, err := DB.Exec("INSERT INTO suppliers (code, name) VALUES (?, ?) ON CONFLICT (code) DO NOTHING", code, code); err != nil {
+			return fmt.Errorf("failed to seed default supplier %s: %w", code, err)
+		}
+	}
+
+	var existing []string
+	_ = DB.Select(&existing, `
+		SELECT DISTINCT supplier FROM (
+			SELECT TRIM(supplier) AS supplier FROM receiving_logs WHERE TRIM(supplier) != ''
+			UNION
+			SELECT TRIM(supplier) AS supplier FROM sales_details WHERE TRIM(supplier) != ''
+		) t
+		ORDER BY supplier ASC
+	`)
+	for _, code := range existing {
+		if code == "" {
+			continue
+		}
+		_, _ = DB.Exec("INSERT INTO suppliers (code, name) VALUES (?, ?) ON CONFLICT (code) DO NOTHING", code, code)
+	}
+	return nil
 }
 
 func seedGoalsAndRemindersDefaults() {

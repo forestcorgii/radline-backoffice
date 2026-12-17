@@ -124,3 +124,71 @@ func TestGlobalCompanyDetailsSettingsAndForms(t *testing.T) {
 		}
 	}
 }
+
+func TestGlobalReceiptNumberSettingsAndSalesForm(t *testing.T) {
+	setupIsolatedTestDB(t)
+
+	sysTmpl := template.Must(template.New("system_settings.html").Funcs(TemplateFuncMap()).ParseFiles("../templates/base.html", "../templates/system_settings.html"))
+	templates := parseFormsTemplatesForTest()
+	templates["system_settings.html"] = sysTmpl
+
+	app := &App{
+		Templates: templates,
+	}
+
+	// 1. Save editable last SI, last DR, and other receipt in global settings
+	form := url.Values{}
+	form.Set("last_si", "SI-0041")
+	form.Set("last_dr", "DR-0009")
+	form.Set("last_other_receipt", "SR-0100")
+
+	reqSave := httptest.NewRequest(http.MethodPost, "/settings/receipts", strings.NewReader(form.Encode()))
+	reqSave.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	recSave := httptest.NewRecorder()
+	app.SaveReceiptSettingsHandler(recSave, reqSave)
+
+	if recSave.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from SaveReceiptSettingsHandler, got %d: %s", recSave.Code, recSave.Body.String())
+	}
+	if !strings.Contains(recSave.Header().Get("HX-Trigger"), "Receipt numbers saved successfully!") {
+		t.Errorf("expected success toast in HX-Trigger, got %q", recSave.Header().Get("HX-Trigger"))
+	}
+
+	if got := db.GetSystemSetting("last_si"); got != "SI-0041" {
+		t.Errorf("expected persisted last_si 'SI-0041', got %q", got)
+	}
+	if got := db.GetSystemSetting("last_dr"); got != "DR-0009" {
+		t.Errorf("expected persisted last_dr 'DR-0009', got %q", got)
+	}
+	if got := db.GetSystemSetting("last_other_receipt"); got != "SR-0100" {
+		t.Errorf("expected persisted last_other_receipt 'SR-0100', got %q", got)
+	}
+
+	// 2. Verify /settings/system renders the saved receipt numbers
+	reqSys := httptest.NewRequest(http.MethodGet, "/settings/system", nil)
+	recSys := httptest.NewRecorder()
+	app.SystemSettingsHandler(recSys, reqSys)
+	if recSys.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from SystemSettingsHandler, got %d", recSys.Code)
+	}
+	sysBody := recSys.Body.String()
+	for _, want := range []string{`name="last_si"`, `value="SI-0041"`, `name="last_dr"`, `value="DR-0009"`, `name="last_other_receipt"`, `value="SR-0100"`} {
+		if !strings.Contains(sysBody, want) {
+			t.Errorf("expected /settings/system body to contain %q", want)
+		}
+	}
+
+	// 3. Verify /forms/sales-receipt uses incremented next SI, DR, and SR numbers
+	reqSR := httptest.NewRequest(http.MethodGet, "/forms/sales-receipt", nil)
+	recSR := httptest.NewRecorder()
+	app.SalesReceiptFormHandler(recSR, reqSR)
+	if recSR.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from SalesReceiptFormHandler, got %d", recSR.Code)
+	}
+	srBody := recSR.Body.String()
+	for _, want := range []string{`value="SI-0042"`, `data-next-si="SI-0042"`, `data-next-dr="DR-0010"`, `data-next-sr="SR-0101"`} {
+		if !strings.Contains(srBody, want) {
+			t.Errorf("expected /forms/sales-receipt body to contain %q", want)
+		}
+	}
+}

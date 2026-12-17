@@ -470,6 +470,24 @@
                                 </div>
                             </div>
                         </a>
+                        <a href="/suppliers" hx-get="/suppliers" onclick="closeMobileSidebarOnNav()"
+                            title="Suppliers: Supplier directory & terms">
+                            <div class="nav-item-content">
+                                <div class="nav-icon-wrapper mini">
+                                    <svg class="nav-icon" viewBox="0 0 24 24" width="14" height="14"
+                                        stroke="currentColor" stroke-width="2" fill="none">
+                                        <rect x="1" y="3" width="15" height="13"></rect>
+                                        <polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon>
+                                        <circle cx="5.5" cy="18.5" r="2.5"></circle>
+                                        <circle cx="18.5" cy="18.5" r="2.5"></circle>
+                                    </svg>
+                                </div>
+                                <div class="nav-text-group">
+                                    <span class="nav-title">Suppliers</span>
+                                    <span class="nav-subtitle">Supplier directory, TIN & terms</span>
+                                </div>
+                            </div>
+                        </a>
                     </div>
                 </div>
 
@@ -764,6 +782,22 @@
                                     <span class="quick-create-item-desc">Client directory & TIN</span>
                                 </div>
                             </a>
+                            <a href="/suppliers" onclick="handleQuickAction('add-supplier', '/suppliers', event)"
+                                class="quick-create-item">
+                                <div class="quick-create-item-icon settings-color">
+                                    <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor"
+                                        stroke-width="2" fill="none">
+                                        <rect x="1" y="3" width="15" height="13"></rect>
+                                        <polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon>
+                                        <circle cx="5.5" cy="18.5" r="2.5"></circle>
+                                        <circle cx="18.5" cy="18.5" r="2.5"></circle>
+                                    </svg>
+                                </div>
+                                <div class="quick-create-item-text">
+                                    <span class="quick-create-item-name">+ Add Supplier</span>
+                                    <span class="quick-create-item-desc">Supplier directory & TIN</span>
+                                </div>
+                            </a>
                         </div>
 
                         <!-- Column 4: Tools -->
@@ -839,7 +873,7 @@
     <!-- Toast Notifications Container -->
     <div id="toast-container" class="toast-container"></div>
 
-    <script src="/static/js/base-ui.js?v=8.3"></script>
+    <script src="/static/js/base-ui.js?v=8.4"></script>
 
     <!-- shadcn/ui Alert Dialog Component -->
     <div id="shadcn-alert-dialog" class="alert-dialog-overlay" style="display: none;" role="dialog" aria-modal="true"

@@ -300,6 +300,13 @@ func nextSalesReceiptNumber(now time.Time) string {
 	return fmt.Sprintf("SR-%s-%03d", now.Format("060102"), now.Minute()*60+now.Second())
 }
 
+func nextReceiptNoForDocType(docType string, now time.Time) string {
+	if next := getReceiptNumberSettings().NextForDocType(docType); next != "" {
+		return next
+	}
+	return nextSalesReceiptNumber(now)
+}
+
 // SalesReceiptFormHandler renders the printable Sales Receipt Form page.
 func (app *App) SalesReceiptFormHandler(w http.ResponseWriter, r *http.Request) {
 	var items []models.Item
@@ -315,10 +322,18 @@ func (app *App) SalesReceiptFormHandler(w http.ResponseWriter, r *http.Request) 
 		preparedBy = user.User.FullName
 	}
 
+	nextSI := nextReceiptNoForDocType("SI", now)
+	nextDR := nextReceiptNoForDocType("DR", now)
+	nextSR := nextReceiptNoForDocType("SR", now)
+
 	app.RenderPage(w, r, "form_sales_receipt.html", map[string]interface{}{
 		"Items":            items,
 		"Uoms":             uoms,
-		"DefaultReceiptNo": nextSalesReceiptNumber(now),
+		"Suppliers":        GetActiveSupplierCodes(),
+		"DefaultReceiptNo": nextSI,
+		"NextSI":           nextSI,
+		"NextDR":           nextDR,
+		"NextSR":           nextSR,
 		"CurrentDate":      now.Format("2006-01-02"),
 		"PreparedBy":       preparedBy,
 		"Company":          getCompanyDetails(),
@@ -464,7 +479,7 @@ func (app *App) SaveSalesReceiptHandler(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	nextReceiptNo := nextSalesReceiptNumber(time.Now())
+	nextReceiptNo := nextReceiptNoForDocType(docType, time.Now())
 	successMsg := fmt.Sprintf("Sales Receipt %s saved! %d item(s) reflected in Sales Encoding.", sale.DocNumber, len(saleItems))
 	setHXTrigger(w, map[string]any{
 		"show-toast": map[string]string{

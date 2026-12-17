@@ -55,7 +55,9 @@
                 </div>
                 <div class="sheet-doc-date-row">
                     <span class="sheet-label-sm">DOC TYPE:</span>
-                    <select id="sr_doc_type" class="sheet-input-clean" style="width: 150px; text-align: right;">
+                    <select id="sr_doc_type" class="sheet-input-clean" style="width: 150px; text-align: right;"
+                        data-next-si="{{ .NextSI }}" data-next-dr="{{ .NextDR }}" data-next-sr="{{ .NextSR }}"
+                        onchange="onSRDocTypeChange(this.value)">
                         <option value="SI" selected>Sales Invoice (SI)</option>
                         <option value="DR">Delivery Receipt (DR)</option>
                         <option value="SR">Sales Receipt (SR)</option>
@@ -91,9 +93,15 @@
                 <div class="sheet-form-row">
                     <label class="sheet-field-label">Supplier:</label>
                     <select id="sr_supplier" class="sheet-input-clean" style="flex: 1;" onchange="refreshAllSRItemDefaults()">
-                        <option value="ASCD" selected>ASCD</option>
-                        <option value="RENOWN">RENOWN</option>
-                        <option value="OTHER">OTHER</option>
+                        {{ if .Suppliers }}
+                            {{ range .Suppliers }}
+                            <option value="{{ . }}">{{ . }}</option>
+                            {{ end }}
+                        {{ else }}
+                            <option value="ASCD" selected>ASCD</option>
+                            <option value="RENOWN">RENOWN</option>
+                            <option value="OTHER">OTHER</option>
+                        {{ end }}
                     </select>
                 </div>
                 <div class="sheet-form-row">
@@ -906,6 +914,10 @@ async function saveSRForm() {
             clearSRFields();
             if (data.next_receipt_no) {
                 document.getElementById('sr_doc_number').value = data.next_receipt_no;
+                var typeSel = document.getElementById('sr_doc_type');
+                if (typeSel) {
+                    typeSel.setAttribute('data-next-' + docType.toLowerCase(), data.next_receipt_no);
+                }
             }
         } else {
             var errText = await response.text();
@@ -928,6 +940,17 @@ recalcSRSheet();
 function syncSRSigPreparedBy(val) {
     var sigInput = document.getElementById('sr_sig_prepared_by');
     if (sigInput) sigInput.value = val;
+}
+
+function onSRDocTypeChange(docType) {
+    var typeSel = document.getElementById('sr_doc_type');
+    var numInput = document.getElementById('sr_doc_number');
+    if (!typeSel || !numInput) return;
+    var key = 'data-next-' + (docType || 'SI').toLowerCase();
+    var nextVal = typeSel.getAttribute(key) || typeSel.getAttribute('data-next-sr') || '';
+    if (nextVal) {
+        numInput.value = nextVal;
+    }
 }
 </script>
 {{ end }}

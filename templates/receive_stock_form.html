@@ -19,9 +19,15 @@
             <div class="form-group">
                 <label for="supplier">Supplier</label>
                 <select id="supplier" name="supplier" class="form-input" required>
-                    <option value="ASCD">ASCD</option>
-                    <option value="RENOWN">RENOWN</option>
-                    <option value="OTHER">OTHER</option>
+                    {{ if .Suppliers }}
+                        {{ range .Suppliers }}
+                        <option value="{{ . }}">{{ . }}</option>
+                        {{ end }}
+                    {{ else }}
+                        <option value="ASCD">ASCD</option>
+                        <option value="RENOWN">RENOWN</option>
+                        <option value="OTHER">OTHER</option>
+                    {{ end }}
                 </select>
             </div>
             <div class="form-group">

@@ -265,6 +265,7 @@ func (app *App) InventoryHandler(w http.ResponseWriter, r *http.Request) {
 		StockItems        []models.ItemStockView
 		Items             []models.Item
 		Uoms              []models.Uom
+		Suppliers         []string
 		ReceivingRowData  interface{}
 		AdjustmentRowData interface{}
 		TotalOnHand       float64
@@ -274,6 +275,7 @@ func (app *App) InventoryHandler(w http.ResponseWriter, r *http.Request) {
 		StockItems:        stockItems,
 		Items:             items,
 		Uoms:              uoms,
+		Suppliers:         GetActiveSupplierCodes(),
 		ReceivingRowData:  rowData,
 		AdjustmentRowData: rowData,
 		TotalOnHand:       totalOnHand,
@@ -861,12 +863,7 @@ func (app *App) ReceivingLogsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var suppliers []string
-	err = db.DB.Select(&suppliers, "SELECT DISTINCT supplier FROM receiving_logs WHERE supplier != '' ORDER BY supplier ASC")
-	if err != nil {
-		http.Error(w, "Failed to load suppliers", http.StatusInternalServerError)
-		return
-	}
+	suppliers := GetActiveSupplierCodes()
 
 	var totalQty, totalCostSum float64
 	for _, rl := range receivingLogs {

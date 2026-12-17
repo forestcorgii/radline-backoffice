@@ -33,12 +33,74 @@ func getCompanyDetails() domain.CompanyDetails {
 	}
 }
 
+// getReceiptNumberSettings retrieves the last issued SI, DR, and other receipt numbers from system_settings.
+func getReceiptNumberSettings() domain.ReceiptNumberSettings {
+	return domain.NewReceiptNumberSettings(
+		db.GetSystemSetting("last_si"),
+		db.GetSystemSetting("last_dr"),
+		db.GetSystemSetting("last_other_receipt"),
+	)
+}
+
+// saveLastReceiptNumber updates the last issued document number for the given doc type in system_settings.
+func saveLastReceiptNumber(docType, docNumber string) {
+	if db.DB == nil {
+		return
+	}
+	trimmed := strings.TrimSpace(docNumber)
+	if trimmed == "" {
+		return
+	}
+	var key string
+	switch strings.ToUpper(strings.TrimSpace(docType)) {
+	case "SI":
+		key = "last_si"
+	case "DR":
+		key = "last_dr"
+	default:
+		key = "last_other_receipt"
+	}
+	if err := db.SetSystemSetting(key, trimmed); err != nil {
+		log.Printf("saveLastReceiptNumber error (%s=%s): %v", key, trimmed, err)
+	}
+}
+
+type systemSettingEntry struct {
+	key string
+	val string
+}
+
+func upsertSystemSettings(entries []systemSettingEntry) error {
+	if db.DB == nil {
+		return fmt.Errorf("database is not initialized")
+	}
+	tx, err := db.DB.Beginx()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	upsertQuery := `
+		INSERT INTO system_settings (key, value)
+		VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value
+	`
+	for _, e := range entries {
+		if _, err := tx.Exec(upsertQuery, e.key, e.val); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 // SystemSettingsHandler renders system configurations
 func (app *App) SystemSettingsHandler(w http.ResponseWriter, r *http.Request) {
 	data := struct {
-		Company domain.CompanyDetails
+		Company  domain.CompanyDetails
+		Receipts domain.ReceiptNumberSettings
 	}{
-		Company: getCompanyDetails(),
+		Company:  getCompanyDetails(),
+		Receipts: getReceiptNumberSettings(),
 	}
 	app.RenderPage(w, r, "system_settings.html", data)
 }
@@ -71,24 +133,7 @@ func (app *App) SaveCompanyDetailsHandler(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	tx, err := db.DB.Beginx()
-	if err != nil {
-		log.Printf("SaveCompanyDetailsHandler begin tx error: %v", err)
-		setHXTriggerToast(w, "error", "Failed to save company details.")
-		http.Error(w, "Failed to save company details", http.StatusInternalServerError)
-		return
-	}
-	defer tx.Rollback()
-
-	upsertQuery := `
-		INSERT INTO system_settings (key, value)
-		VALUES (?, ?)
-		ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value
-	`
-	entries := []struct {
-		key string
-		val string
-	}{
+	entries := []systemSettingEntry{
 		{"company_name", company.Name},
 		{"company_tagline", company.Tagline},
 		{"company_tin", company.TIN},
@@ -96,19 +141,10 @@ func (app *App) SaveCompanyDetailsHandler(w http.ResponseWriter, r *http.Request
 		{"company_phone", company.Phone},
 		{"company_email", company.Email},
 	}
-	for _, e := range entries {
-		if _, err := tx.Exec(upsertQuery, e.key, e.val); err != nil {
-			log.Printf("SaveCompanyDetailsHandler save %s error: %v", e.key, err)
-			setHXTriggerToast(w, "error", "Failed to save company details.")
-			http.Error(w, "Failed to save company details", http.StatusInternalServerError)
-			return
-		}
-	}
-
-	if err := tx.Commit(); err != nil {
-		log.Printf("SaveCompanyDetailsHandler commit error: %v", err)
-		setHXTriggerToast(w, "error", "Failed to commit company details.")
-		http.Error(w, "Failed to commit company details", http.StatusInternalServerError)
+	if err := upsertSystemSettings(entries); err != nil {
+		log.Printf("SaveCompanyDetailsHandler save error: %v", err)
+		setHXTriggerToast(w, "error", "Failed to save company details.")
+		http.Error(w, "Failed to save company details", http.StatusInternalServerError)
 		return
 	}
 
@@ -122,6 +158,49 @@ func (app *App) SaveCompanyDetailsHandler(w http.ResponseWriter, r *http.Request
 			"name":    company.Name,
 			"initial": company.Initial(),
 		},
+	})
+	w.WriteHeader(http.StatusOK)
+}
+
+// SaveReceiptSettingsHandler persists the editable last SI, last DR, and other receipt numbers in system_settings.
+func (app *App) SaveReceiptSettingsHandler(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		setHXTriggerToast(w, "error", "Invalid form data.")
+		http.Error(w, "Invalid form data", http.StatusBadRequest)
+		return
+	}
+
+	if db.DB == nil {
+		setHXTriggerToast(w, "error", "Database is not initialized.")
+		http.Error(w, "Database is not initialized", http.StatusInternalServerError)
+		return
+	}
+
+	receipts := domain.NewReceiptNumberSettings(
+		r.FormValue("last_si"),
+		r.FormValue("last_dr"),
+		r.FormValue("last_other_receipt"),
+	)
+
+	entries := []systemSettingEntry{
+		{"last_si", receipts.LastSI},
+		{"last_dr", receipts.LastDR},
+		{"last_other_receipt", receipts.LastOtherReceipt},
+	}
+	if err := upsertSystemSettings(entries); err != nil {
+		log.Printf("SaveReceiptSettingsHandler save error: %v", err)
+		setHXTriggerToast(w, "error", "Failed to save receipt settings.")
+		http.Error(w, "Failed to save receipt settings", http.StatusInternalServerError)
+		return
+	}
+
+	app.LogActivity(r, "UPDATE", "receipt_settings", "receipts", fmt.Sprintf("Updated last receipt numbers (SI: %s, DR: %s, Other: %s)", receipts.LastSI, receipts.LastDR, receipts.LastOtherReceipt))
+	setHXTrigger(w, map[string]any{
+		"show-toast": map[string]string{
+			"type":    "success",
+			"message": "Receipt numbers saved successfully!",
+		},
+		"receipt-settings-updated": true,
 	})
 	w.WriteHeader(http.StatusOK)
 }

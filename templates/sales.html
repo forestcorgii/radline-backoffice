@@ -49,9 +49,15 @@
                 <label for="supplier">Supplier</label>
                 <select id="supplier" name="supplier" class="form-input supplier-select-ascd"
                     onchange="updateSelectColorClass(this)" required>
-                    <option value="ASCD">ASCD</option>
-                    <option value="RENOWN">RENOWN</option>
-                    <option value="OTHER">OTHER</option>
+                    {{ if .Suppliers }}
+                        {{ range .Suppliers }}
+                        <option value="{{ . }}">{{ . }}</option>
+                        {{ end }}
+                    {{ else }}
+                        <option value="ASCD">ASCD</option>
+                        <option value="RENOWN">RENOWN</option>
+                        <option value="OTHER">OTHER</option>
+                    {{ end }}
                 </select>
             </div>
             <div class="form-group" style="position: relative;">
@@ -347,9 +353,15 @@
                     hx-target="#sales-results" hx-include="#sales-filter-form" hx-trigger="change"
                     hx-indicator="#sales-loading-indicator">
                     <option value="all">All Suppliers</option>
-                    <option value="ASCD">ASCD</option>
-                    <option value="RENOWN">RENOWN</option>
-                    <option value="OTHER">OTHER</option>
+                    {{ if .Suppliers }}
+                        {{ range .Suppliers }}
+                        <option value="{{ . }}" {{ if eq . $.SupplierFilter }}selected{{ end }}>{{ . }}</option>
+                        {{ end }}
+                    {{ else }}
+                        <option value="ASCD">ASCD</option>
+                        <option value="RENOWN">RENOWN</option>
+                        <option value="OTHER">OTHER</option>
+                    {{ end }}
                 </select>
             </div>
             <div class="filter-item filter-sort" data-filter="sort">

@@ -212,6 +212,27 @@ type CustomerWithStats struct {
 	SalesCount int     `db:"sales_count" json:"sales_count"`
 }
 
+type Supplier struct {
+	ID            int       `db:"id" json:"id"`
+	Code          string    `db:"code" json:"code"`
+	Name          string    `db:"name" json:"name"`
+	TINNo         string    `db:"tin_no" json:"tin_no"`
+	Address       string    `db:"address" json:"address"`
+	ContactPerson string    `db:"contact_person" json:"contact_person"`
+	Phone         string    `db:"phone" json:"phone"`
+	Email         string    `db:"email" json:"email"`
+	PaymentTerms  string    `db:"payment_terms" json:"payment_terms"`
+	Notes         string    `db:"notes" json:"notes"`
+	CreatedAt     time.Time `db:"created_at" json:"created_at"`
+}
+
+type SupplierWithStats struct {
+	Supplier
+	ReceivingCount int     `db:"receiving_count" json:"receiving_count"`
+	TotalPurchased float64 `db:"total_purchased" json:"total_purchased"`
+	SalesCount     int     `db:"sales_count" json:"sales_count"`
+}
+
 type DashboardCardConfig struct {
 	ID     string `json:"id"`
 	Width  string `json:"width"`  // "quarter", "half", "full"

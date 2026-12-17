@@ -1,0 +1,212 @@
+{{ define "suppliers.html" }}
+{{ template "base.html" . }}
+{{ end }}
+
+{{ define "content" }}
+<div class="header-bar">
+    <div>
+        <h2 style="margin: 0;">Suppliers Directory</h2>
+        <div style="font-size: 0.8125rem; color: var(--text-muted); margin-top: 0.25rem;">
+            Manage supplier master data, contact details, TIN numbers, and payment terms
+        </div>
+    </div>
+    <button type="button" class="btn" onclick="toggleAddSupplierForm()" style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.8125rem;">
+        + Add Supplier
+    </button>
+</div>
+
+<!-- Add Supplier Form Card (hidden by default) -->
+<div class="card mb-4" id="add-supplier-card" style="display: none;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.75rem;">
+        <h3 style="font-size: 1.125rem; font-weight: 600; margin: 0;">Add New Supplier</h3>
+        <button type="button" class="btn btn-secondary" onclick="toggleAddSupplierForm()" style="padding: 0.35rem 0.75rem; font-size: 0.8125rem;">
+            ✕ Close
+        </button>
+    </div>
+    <form hx-post="/suppliers/add" hx-swap="none" hx-on::after-request="if(event.detail.successful && event.detail.elt === this) { this.reset(); toggleAddSupplierForm(); }">
+        <div class="grid grid-cols-2" style="gap: 1rem;">
+            <div class="form-group">
+                <label for="sup_form_name">Supplier / Company Name <span style="color: var(--danger-color, #ef4444); font-weight: bold;">*</span></label>
+                <input type="text" id="sup_form_name" name="name" required class="form-input" placeholder="e.g. ASCD Hardware Trading" oninput="autoGenerateSupplierCode()">
+            </div>
+            <div class="form-group">
+                <label for="sup_form_code">Supplier Code <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: normal;">(Auto-generated if blank)</span></label>
+                <input type="text" id="sup_form_code" name="code" class="form-input" placeholder="e.g. SUP-0001" style="font-family: monospace;">
+            </div>
+            <div class="form-group">
+                <label for="sup_form_tin">TIN No.</label>
+                <input type="text" id="sup_form_tin" name="tin_no" class="form-input" placeholder="000-000-000-000">
+            </div>
+            <div class="form-group">
+                <label for="sup_form_terms">Default Payment Terms</label>
+                <select id="sup_form_terms" name="payment_terms" class="form-input">
+                    <option value="Net 30 Days" selected>Net 30 Days</option>
+                    <option value="Net 15 Days">Net 15 Days</option>
+                    <option value="Net 7 Days">Net 7 Days</option>
+                    <option value="Cash on Delivery (COD)">Cash on Delivery (COD)</option>
+                    <option value="50% Downpayment, 50% Delivery">50% Downpayment, 50% Delivery</option>
+                </select>
+            </div>
+            <div class="form-group" style="grid-column: span 2;">
+                <label for="sup_form_address">Complete Business / Warehouse Address</label>
+                <input type="text" id="sup_form_address" name="address" class="form-input" placeholder="Unit, Street, Barangay, City, Province">
+            </div>
+            <div class="form-group">
+                <label for="sup_form_contact">Contact Person</label>
+                <input type="text" id="sup_form_contact" name="contact_person" class="form-input" placeholder="Sales Representative / Account Manager">
+            </div>
+            <div class="form-group">
+                <label for="sup_form_phone">Phone / Mobile</label>
+                <input type="text" id="sup_form_phone" name="phone" class="form-input" placeholder="0917-000-0000 or landline">
+            </div>
+            <div class="form-group">
+                <label for="sup_form_email">Email Address</label>
+                <input type="email" id="sup_form_email" name="email" class="form-input" placeholder="orders@supplier.com">
+            </div>
+            <div class="form-group">
+                <label for="sup_form_notes">Notes / Remarks</label>
+                <input type="text" id="sup_form_notes" name="notes" class="form-input" placeholder="Lead times, discount terms, bank details, etc.">
+            </div>
+        </div>
+        <div style="display: flex; gap: 0.5rem;" class="mt-4">
+            <button type="submit" class="btn">Save Supplier</button>
+            <button type="button" onclick="toggleAddSupplierForm()" class="btn btn-secondary">Cancel</button>
+        </div>
+    </form>
+</div>
+
+<!-- Supplier List Card -->
+<div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+        <h3 style="font-size: 1.125rem; font-weight: 600; margin: 0;">Directory Listing</h3>
+    </div>
+
+    <form style="display: contents;" onsubmit="return false;" hx-indicator="#suppliers-loading-indicator">
+        <div class="search-filter-bar">
+            <div class="listview-search-row">
+                <div class="flex-grow">
+                    <div class="listview-search-wrap">
+                        <span class="listview-search-icon">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                        </span>
+                        <input type="text" name="search" placeholder="Search by code, name, TIN, address, or contact..." 
+                               hx-get="/suppliers" 
+                               hx-trigger="keyup changed delay:300ms, search" 
+                               hx-target="#suppliers-results" 
+                               hx-include="closest form"
+                               hx-indicator="#suppliers-loading-indicator"
+                               class="form-input">
+                        <button type="button" class="listview-search-clear" onclick="clearListSearch(this)" title="Clear search">&times;</button>
+                    </div>
+                </div>
+                <button type="button" class="btn btn-secondary mobile-filter-toggle-btn" onclick="toggleMobileFilters(this)" aria-expanded="false">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                    <span>Filters</span>
+                    <span class="filter-active-badge" data-count="0"></span>
+                </button>
+            </div>
+            <div class="filter-collapsible-group">
+                <div class="filter-item" style="width: 10.5rem;">
+                    <select name="filter" class="form-input" title="Usage Status"
+                            hx-get="/suppliers" 
+                            hx-target="#suppliers-results" 
+                            hx-include="closest form"
+                            hx-trigger="change"
+                            hx-indicator="#suppliers-loading-indicator">
+                        <option value="all">All Suppliers</option>
+                        <option value="in_use">In Use</option>
+                        <option value="unused">Unused</option>
+                    </select>
+                </div>
+                <div class="filter-item filter-sort">
+                    <select name="sort" class="form-input" title="Sort By"
+                            hx-get="/suppliers" 
+                            hx-target="#suppliers-results" 
+                            hx-include="closest form"
+                            hx-trigger="change"
+                            hx-indicator="#suppliers-loading-indicator">
+                        <option value="code_asc">Code (A-Z)</option>
+                        <option value="code_desc">Code (Z-A)</option>
+                        <option value="name_asc">Name (A-Z)</option>
+                        <option value="name_desc">Name (Z-A)</option>
+                        <option value="purchases_desc">Most Purchases First</option>
+                    </select>
+                </div>
+                <div class="filter-item">
+                    <label style="margin-bottom: 0.25rem; font-size: 0.75rem; font-weight: 500; color: var(--text-muted); display: block;">Show Rows</label>
+                    <select name="limit" class="form-input"
+                            hx-get="/suppliers" 
+                            hx-target="#suppliers-results" 
+                            hx-include="closest form"
+                            hx-trigger="change"
+                            hx-indicator="#suppliers-loading-indicator">
+                        <option value="25" selected>Top 25</option>
+                        <option value="50">Top 50</option>
+                        <option value="100">Top 100</option>
+                        <option value="200">Top 200</option>
+                        <option value="500">Top 500</option>
+                    </select>
+                </div>
+                <div class="filter-collapsible-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="resetListFilters(this)">Reset Filters</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="suppliers-loading-indicator" class="htmx-indicator">
+            <div class="spinner-sm"></div>
+            <span>Searching & filtering suppliers...</span>
+        </div>
+
+        <div id="suppliers-results">
+            {{ template "suppliers_results.html" . }}
+        </div>
+    </form>
+</div>
+
+<script>
+    window.toggleAddSupplierForm = function () {
+        const card = document.getElementById('add-supplier-card');
+        if (!card) return;
+        if (card.style.display === 'none' || card.style.display === '') {
+            card.style.display = 'block';
+            card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            const nameInput = document.getElementById('sup_form_name');
+            if (nameInput) setTimeout(() => nameInput.focus(), 100);
+        } else {
+            card.style.display = 'none';
+        }
+    };
+
+    window.autoGenerateSupplierCode = function () {
+        const nameInput = document.getElementById('sup_form_name');
+        const codeInput = document.getElementById('sup_form_code');
+        if (!nameInput || !codeInput) return;
+        const name = nameInput.value.trim();
+        if (!name) return;
+        const isAutoGen = codeInput.dataset.autogenerated === 'true' || codeInput.value === '';
+        if (codeInput.value && !isAutoGen) return;
+
+        const words = name.split(/\s+/).filter(Boolean);
+        let prefix = 'SUP';
+        if (words.length >= 2) {
+            prefix = words.map(w => w[0].toUpperCase()).slice(0, 4).join('');
+        } else if (words.length === 1 && words[0].length >= 3) {
+            prefix = words[0].slice(0, 4).toUpperCase();
+        }
+        codeInput.value = prefix;
+        codeInput.dataset.autogenerated = 'true';
+    };
+
+    if (window._pageAbortCtrl) window._pageAbortCtrl.abort();
+    window._pageAbortCtrl = new AbortController();
+    var _pageSig = { signal: window._pageAbortCtrl.signal };
+
+    document.body.addEventListener('supplier-added', function () {
+        const searchInput = document.querySelector('input[name="search"]');
+        if (searchInput) {
+            htmx.trigger(searchInput, 'search');
+        }
+    }, _pageSig);
+</script>
+{{ end }}

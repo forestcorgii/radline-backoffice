@@ -1,0 +1,24 @@
+<div class="listview-summary-bar">
+    <div class="listview-summary-count">
+        <span>Showing <strong>{{ len .Suppliers }}</strong> suppliers</span>
+    </div>
+</div>
+<div class="table-container">
+    <table class="table-scroll-md resizable-table suppliers-table" id="suppliers-table">
+        <thead>
+            <tr>
+                <th class="sticky-col-1" data-col="code" style="width: 120px;">Code</th>
+                <th data-col="name" style="min-width: 200px;">Supplier Name</th>
+                <th data-col="tin_no" style="width: 140px;">TIN No.</th>
+                <th data-col="address" style="min-width: 220px;">Address</th>
+                <th data-col="contact" style="min-width: 160px;">Contact & Phone</th>
+                <th data-col="payment_terms" style="width: 130px;">Payment Terms</th>
+                <th class="num" data-col="total_purchased" style="width: 160px;">Purchases / Usage</th>
+                <th data-col="actions" style="width: 110px; text-align: center;">Actions</th>
+            </tr>
+        </thead>
+        <tbody id="suppliers-tbody">
+            {{ template "supplier_rows.html" .Suppliers }}
+        </tbody>
+    </table>
+</div>

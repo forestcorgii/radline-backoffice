@@ -1,0 +1,64 @@
+<tr id="supplier-row-{{ .ID }}">
+    <td>
+        <span style="font-family: monospace; font-weight: 600; font-size: 0.8125rem; background: var(--bg-surface-elevated, #f1f5f9); padding: 0.15rem 0.4rem; border-radius: 4px; border: 1px solid var(--border-color);">
+            {{ .Code }}
+        </span>
+    </td>
+    <td style="font-weight: 600; color: var(--text-main);">
+        {{ .Name }}
+        {{ if .Email }}
+            <div style="font-size: 0.75rem; font-weight: 400; color: var(--text-muted);">{{ .Email }}</div>
+        {{ end }}
+    </td>
+    <td style="font-family: monospace; font-size: 0.8125rem;">
+        {{ if .TINNo }}{{ .TINNo }}{{ else }}<span style="color: var(--text-muted);">—</span>{{ end }}
+    </td>
+    <td style="max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="{{ .Address }}">
+        {{ if .Address }}{{ .Address }}{{ else }}<span style="color: var(--text-muted);">—</span>{{ end }}
+    </td>
+    <td>
+        {{ if .ContactPerson }}
+            <div style="font-weight: 500;">{{ .ContactPerson }}</div>
+        {{ end }}
+        {{ if .Phone }}
+            <div style="font-size: 0.75rem; color: var(--text-muted);">📞 {{ .Phone }}</div>
+        {{ end }}
+        {{ if and (not .ContactPerson) (not .Phone) }}
+            <span style="color: var(--text-muted);">—</span>
+        {{ end }}
+    </td>
+    <td>
+        <span class="badge badge-primary">
+            {{ if .PaymentTerms }}{{ .PaymentTerms }}{{ else }}Net 30 Days{{ end }}
+        </span>
+    </td>
+    <td class="num" style="font-weight: 600;">
+        {{ if or (gt .ReceivingCount 0) (gt .SalesCount 0) }}
+            ₱{{ money .TotalPurchased }}
+            <div style="font-size: 0.75rem; font-weight: normal; color: var(--text-muted);">
+                {{ .ReceivingCount }} PL · {{ .SalesCount }} Sales
+            </div>
+        {{ else }}
+            <span style="color: var(--text-muted); font-weight: normal;">Unused</span>
+        {{ end }}
+    </td>
+    <td style="text-align: center; white-space: nowrap;">
+        <button class="btn btn-secondary btn-sm" 
+                hx-get="/suppliers/edit/{{ .ID }}" 
+                hx-target="closest tr" 
+                hx-swap="outerHTML"
+                title="Edit Supplier"
+                style="padding: 0.25rem 0.5rem; font-size: 0.75rem;">
+            ✏️ Edit
+        </button>
+        <button class="btn btn-danger btn-sm" 
+                hx-delete="/suppliers/delete/{{ .ID }}" 
+                hx-confirm="Are you sure you want to delete supplier '{{ .Name }} ({{ .Code }})'?" 
+                hx-target="closest tr" 
+                hx-swap="outerHTML swap:300ms"
+                title="Delete Supplier"
+                style="padding: 0.25rem 0.5rem; font-size: 0.75rem;">
+            🗑️
+        </button>
+    </td>
+</tr>

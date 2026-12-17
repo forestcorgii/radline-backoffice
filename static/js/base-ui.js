@@ -192,6 +192,7 @@ const QUICK_ACTION_TARGETS = {
         ]
     },
     'add-customer': { url: '/customers', cardId: 'add-customer-card', toggleFn: 'toggleAddCustomerForm' },
+    'add-supplier': { url: '/suppliers', cardId: 'add-supplier-card', toggleFn: 'toggleAddSupplierForm' },
     'record-sale': { url: '/sales', cardId: 'encode-sales-card', toggleFn: 'toggleEncodeSalesForm' },
     'add-goal': { url: '/goals', modalId: 'add-goal-modal' },
     'add-reminder': { url: '/calendar?action=new', modalId: 'add-reminder-modal' },
@@ -251,6 +252,7 @@ function updateDynamicQuickMenu() {
         path === "/brands" || path.startsWith("/brands/") ||
         path === "/categories" || path.startsWith("/categories/") ||
         path === "/customers" || path.startsWith("/customers/") ||
+        path === "/suppliers" || path.startsWith("/suppliers/") ||
         path === "/uoms" || path.startsWith("/uoms/") ||
         path === "/uom-settings" || path.startsWith("/uom-settings/");
     const isUsers = path.startsWith("/settings/users");
@@ -338,6 +340,15 @@ function updateDynamicQuickMenu() {
                 <div class="quick-create-item-text">
                     <span class="quick-create-item-name">+ Add Customer</span>
                     <span class="quick-create-item-desc">Client directory & TIN</span>
+                </div>
+            </a>
+            <a href="/suppliers" onclick="handleQuickAction('add-supplier', '/suppliers', event)" class="quick-create-item">
+                <div class="quick-create-item-icon settings-color">
+                    <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg>
+                </div>
+                <div class="quick-create-item-text">
+                    <span class="quick-create-item-name">+ Add Supplier</span>
+                    <span class="quick-create-item-desc">Supplier directory & TIN</span>
                 </div>
             </a>
         `;

@@ -2,9 +2,10 @@
 {{ $isEdit := .IsEdit }}
 {{ $items := .Items }}
 {{ $uoms := .Uoms }}
+{{ $suppliers := .Suppliers }}
 {{ range .Sales }}
     {{ if $isEdit }}
-        {{ template "sale_edit_row.html" (dict "Sale" . "Items" $items "Uoms" $uoms) }}
+        {{ template "sale_edit_row.html" (dict "Sale" . "Items" $items "Uoms" $uoms "Suppliers" $suppliers) }}
     {{ else }}
         {{ template "sale_row.html" . }}
     {{ end }}

@@ -159,6 +159,14 @@ func main() {
 	mux.HandleFunc("DELETE /customers/delete/{id}", app.RequirePermission(domain.PermItemsEdit, app.DeleteCustomerHandler))
 	mux.HandleFunc("GET /customers/search", app.RequirePermission(domain.PermItemsView, app.SearchCustomersHandler))
 
+	mux.HandleFunc("GET /suppliers", app.RequirePermission(domain.PermItemsView, app.SuppliersHandler))
+	mux.HandleFunc("GET /suppliers/select", app.RequirePermission(domain.PermItemsView, app.SelectSuppliersHandler))
+	mux.HandleFunc("POST /suppliers/add", app.RequirePermission(domain.PermItemsEdit, app.AddSupplierHandler))
+	mux.HandleFunc("GET /suppliers/edit/{id}", app.RequirePermission(domain.PermItemsEdit, app.EditSupplierFormHandler))
+	mux.HandleFunc("POST /suppliers/edit/{id}", app.RequirePermission(domain.PermItemsEdit, app.UpdateSupplierHandler))
+	mux.HandleFunc("GET /suppliers/row/{id}", app.RequirePermission(domain.PermItemsView, app.SupplierRowHandler))
+	mux.HandleFunc("DELETE /suppliers/delete/{id}", app.RequirePermission(domain.PermItemsEdit, app.DeleteSupplierHandler))
+
 	// Inventory (Landing, Receiving & Adjustments)
 	mux.HandleFunc("GET /inventory", app.RequirePermission(domain.PermInventoryView, app.InventoryHandler))
 	mux.HandleFunc("GET /inventory/stock", app.RequirePermission(domain.PermInventoryView, app.InventoryHandler))
@@ -193,6 +201,7 @@ func main() {
 	mux.HandleFunc("GET /settings", app.RequirePermission(domain.PermSettingsView, app.SettingsHandler))
 	mux.HandleFunc("GET /settings/system", app.RequirePermission(domain.PermSettingsView, app.SystemSettingsHandler))
 	mux.HandleFunc("POST /settings/company", app.RequirePermission(domain.PermSettingsEdit, app.SaveCompanyDetailsHandler))
+	mux.HandleFunc("POST /settings/receipts", app.RequirePermission(domain.PermSettingsEdit, app.SaveReceiptSettingsHandler))
 	mux.HandleFunc("GET /uom-settings", app.RequirePermission(domain.PermSettingsView, app.UomSettingsHandler))
 	mux.HandleFunc("GET /uom-settings/new", app.RequirePermission(domain.PermSettingsEdit, app.NewUomSettingPageHandler))
 	mux.HandleFunc("POST /uom-settings/add", app.RequirePermission(domain.PermSettingsEdit, app.AddUomSettingHandler))
@@ -287,7 +296,7 @@ func parseTemplates() map[string]*template.Template {
 
 	// Pages that use base.html
 	pages := []string{
-		"dashboard.html", "brands.html", "categories.html", "items.html", "customers.html", "uom_settings.html", "uoms.html",
+		"dashboard.html", "brands.html", "categories.html", "items.html", "customers.html", "suppliers.html", "uom_settings.html", "uoms.html",
 		"inventory.html", "stock_receiving.html", "stock_adjustments.html",
 		"sales.html", "monthly_inventory.html", "receiving_logs.html", "adjustment_logs.html",
 		"brand_new.html", "category_new.html", "item_new.html", "sales_new.html",
@@ -310,6 +319,8 @@ func parseTemplates() map[string]*template.Template {
 			files = append(files, "templates/item_row.html", "templates/item_rows.html", "templates/brand_select.html", "templates/category_select.html", "templates/uom_select.html", "templates/items_results.html")
 		} else if page == "customers.html" {
 			files = append(files, "templates/customer_row.html", "templates/customer_rows.html", "templates/customer_edit_row.html", "templates/customers_results.html")
+		} else if page == "suppliers.html" {
+			files = append(files, "templates/supplier_row.html", "templates/supplier_rows.html", "templates/supplier_edit_row.html", "templates/suppliers_results.html")
 		} else if page == "uom_settings.html" {
 			files = append(files, "templates/uom_setting_row.html", "templates/uom_setting_rows.html", "templates/uom_setting_edit_row.html", "templates/uom_settings_results.html")
 		} else if page == "uoms.html" {
@@ -357,6 +368,7 @@ func parseTemplates() map[string]*template.Template {
 		"category_row.html", "category_rows.html", "category_edit_row.html",
 		"item_row.html", "item_rows.html", "item_edit_modal.html",
 		"customer_row.html", "customer_rows.html", "customer_edit_row.html", "customers_results.html",
+		"supplier_row.html", "supplier_rows.html", "supplier_edit_row.html", "suppliers_results.html", "supplier_select.html",
 		"receiving_rows.html", "adjustment_rows.html", "sales_rows.html", "inventory_stock_rows.html",
 		"brand_select.html", "category_select.html", "item_select.html",
 		"sale_item_row.html", "receiving_item_row.html", "adjustment_item_row.html",
@@ -411,6 +423,10 @@ func parseTemplates() map[string]*template.Template {
 			files = append(files, "templates/customer_row.html")
 		} else if frag == "customers_results.html" {
 			files = append(files, "templates/customer_row.html", "templates/customer_rows.html")
+		} else if frag == "supplier_rows.html" {
+			files = append(files, "templates/supplier_row.html")
+		} else if frag == "suppliers_results.html" {
+			files = append(files, "templates/supplier_row.html", "templates/supplier_rows.html")
 		}
 		t = template.Must(t.ParseFiles(files...))
 		templates[frag] = t

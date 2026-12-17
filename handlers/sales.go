@@ -189,6 +189,7 @@ func (app *App) SalesHandler(w http.ResponseWriter, r *http.Request) {
 			IsEdit         bool
 			Items          []models.Item
 			Uoms           []models.Uom
+			Suppliers      []string
 			StartDate      string
 			EndDate        string
 			DatePreset     string
@@ -200,6 +201,7 @@ func (app *App) SalesHandler(w http.ResponseWriter, r *http.Request) {
 			IsEdit:         isEdit,
 			Items:          items,
 			Uoms:           uoms,
+			Suppliers:      GetActiveSupplierCodes(),
 			StartDate:      startDateStr,
 			EndDate:        endDateStr,
 			DatePreset:     datePreset,
@@ -214,6 +216,7 @@ func (app *App) SalesHandler(w http.ResponseWriter, r *http.Request) {
 			IsEdit         bool
 			Items          []models.Item
 			Uoms           []models.Uom
+			Suppliers      []string
 			SalesRowData   interface{}
 			StartDate      string
 			EndDate        string
@@ -227,10 +230,11 @@ func (app *App) SalesHandler(w http.ResponseWriter, r *http.Request) {
 			TotalRemitSum  float64
 			TotalProfitSum float64
 		}{
-			Sales:  sales,
-			IsEdit: isEdit,
-			Items:  items,
-			Uoms:   uoms,
+			Sales:     sales,
+			IsEdit:    isEdit,
+			Items:     items,
+			Uoms:      uoms,
+			Suppliers: GetActiveSupplierCodes(),
 			SalesRowData: map[string]interface{}{
 				"Items": items,
 				"Uoms":  []models.Uom{},
@@ -406,6 +410,7 @@ func (app *App) persistSale(r *http.Request, sale domain.Sale) (int, error) {
 		return http.StatusInternalServerError, fmt.Errorf("Failed to commit sale transaction.")
 	}
 
+	saveLastReceiptNumber(sale.DocType, sale.DocNumber)
 	app.LogActivity(r, "CREATE_SALE", "Sale", sale.DocNumber, "Logged "+sale.DocType+" #"+sale.DocNumber+" ("+sale.CustomerName+") with "+strconv.Itoa(len(sale.Items))+" items")
 	return http.StatusOK, nil
 }
@@ -762,9 +767,10 @@ func (app *App) UpdateSalesHandler(w http.ResponseWriter, r *http.Request) {
 		_ = db.DB.Select(&uoms, "SELECT id, code FROM uoms ORDER BY code ASC")
 
 		app.Render(w, "sale_edit_row.html", map[string]interface{}{
-			"Sale":  updatedSale,
-			"Items": items,
-			"Uoms":  uoms,
+			"Sale":      updatedSale,
+			"Items":     items,
+			"Uoms":      uoms,
+			"Suppliers": GetActiveSupplierCodes(),
 		})
 	} else {
 		app.Render(w, "sale_row.html", updatedSale)
@@ -848,9 +854,10 @@ func (app *App) UpdateSalesStatusHandler(w http.ResponseWriter, r *http.Request)
 		_ = db.DB.Select(&uoms, "SELECT id, code FROM uoms ORDER BY code ASC")
 
 		app.Render(w, "sale_edit_row.html", map[string]interface{}{
-			"Sale":  updatedSale,
-			"Items": items,
-			"Uoms":  uoms,
+			"Sale":      updatedSale,
+			"Items":     items,
+			"Uoms":      uoms,
+			"Suppliers": GetActiveSupplierCodes(),
 		})
 	} else {
 		app.Render(w, "sale_row.html", updatedSale)
