@@ -33,13 +33,90 @@ func getCompanyDetails() domain.CompanyDetails {
 	}
 }
 
-// getReceiptNumberSettings retrieves the last issued SI, DR, and other receipt numbers from system_settings.
+// getLatestDocNumbersByType queries sales_details for the most recent doc_number used per doc_type.
+func getLatestDocNumbersByType() map[string]string {
+	result := make(map[string]string)
+	if db.DB == nil {
+		return result
+	}
+
+	var docTypes []string
+	if err := db.DB.Select(&docTypes, `
+		SELECT DISTINCT UPPER(TRIM(doc_type))
+		FROM sales_details
+		WHERE TRIM(COALESCE(doc_type, '')) <> ''
+	`); err != nil {
+		return result
+	}
+
+	for _, dt := range docTypes {
+		var docNum string
+		err := db.DB.Get(&docNum, `
+			SELECT doc_number
+			FROM sales_details
+			WHERE UPPER(TRIM(doc_type)) = ? AND TRIM(COALESCE(doc_number, '')) <> ''
+			ORDER BY doc_date DESC, id DESC
+			LIMIT 1
+		`, dt)
+		if err == nil && strings.TrimSpace(docNum) != "" {
+			result[dt] = strings.TrimSpace(docNum)
+		}
+	}
+	return result
+}
+
+// getReceiptNumberSettings retrieves the last issued SI, DR, and all other used receipt numbers,
+// auto-populating any unconfigured type from the latest matching record in sales_details.
 func getReceiptNumberSettings() domain.ReceiptNumberSettings {
-	return domain.NewReceiptNumberSettings(
-		db.GetSystemSetting("last_si"),
-		db.GetSystemSetting("last_dr"),
-		db.GetSystemSetting("last_other_receipt"),
-	)
+	latestByType := getLatestDocNumbersByType()
+
+	lastSI := strings.TrimSpace(db.GetSystemSetting("last_si"))
+	if lastSI == "" {
+		lastSI = latestByType["SI"]
+	}
+
+	lastDR := strings.TrimSpace(db.GetSystemSetting("last_dr"))
+	if lastDR == "" {
+		lastDR = latestByType["DR"]
+	}
+
+	otherByType := make(map[string]string)
+	for dt, num := range latestByType {
+		if dt != "SI" && dt != "DR" {
+			otherByType[dt] = num
+		}
+	}
+
+	if db.DB != nil {
+		var rows []struct {
+			Key   string `db:"key"`
+			Value string `db:"value"`
+		}
+		if err := db.DB.Select(&rows, "SELECT key, value FROM system_settings WHERE key LIKE 'last_receipt_%'"); err == nil {
+			for _, row := range rows {
+				dt := strings.ToUpper(strings.TrimSpace(strings.TrimPrefix(row.Key, "last_receipt_")))
+				if dt == "" || dt == "SI" || dt == "DR" {
+					continue
+				}
+				val := strings.TrimSpace(row.Value)
+				if val != "" {
+					otherByType[dt] = val
+				} else if _, exists := otherByType[dt]; !exists {
+					otherByType[dt] = ""
+				}
+			}
+		}
+	}
+
+	others := make([]domain.OtherReceiptSetting, 0, len(otherByType))
+	for dt, num := range otherByType {
+		others = append(others, domain.OtherReceiptSetting{
+			DocType:    dt,
+			LastNumber: num,
+		})
+	}
+
+	return domain.NewReceiptNumberSettings(lastSI, lastDR, others)
 }
 
 // saveLastReceiptNumber updates the last issued document number for the given doc type in system_settings.
@@ -51,14 +128,18 @@ func saveLastReceiptNumber(docType, docNumber string) {
 	if trimmed == "" {
 		return
 	}
+	dt := strings.ToUpper(strings.TrimSpace(docType))
+	if dt == "" {
+		return
+	}
 	var key string
-	switch strings.ToUpper(strings.TrimSpace(docType)) {
+	switch dt {
 	case "SI":
 		key = "last_si"
 	case "DR":
 		key = "last_dr"
 	default:
-		key = "last_other_receipt"
+		key = "last_receipt_" + dt
 	}
 	if err := db.SetSystemSetting(key, trimmed); err != nil {
 		log.Printf("saveLastReceiptNumber error (%s=%s): %v", key, trimmed, err)
@@ -162,7 +243,7 @@ func (app *App) SaveCompanyDetailsHandler(w http.ResponseWriter, r *http.Request
 	w.WriteHeader(http.StatusOK)
 }
 
-// SaveReceiptSettingsHandler persists the editable last SI, last DR, and other receipt numbers in system_settings.
+// SaveReceiptSettingsHandler persists the editable last SI, last DR, and all other used receipt numbers in system_settings.
 func (app *App) SaveReceiptSettingsHandler(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		setHXTriggerToast(w, "error", "Invalid form data.")
@@ -176,17 +257,36 @@ func (app *App) SaveReceiptSettingsHandler(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	var others []domain.OtherReceiptSetting
+	for key, vals := range r.Form {
+		if strings.HasPrefix(key, "other_receipt_") && len(vals) > 0 {
+			dt := strings.ToUpper(strings.TrimSpace(strings.TrimPrefix(key, "other_receipt_")))
+			if dt != "" && dt != "SI" && dt != "DR" {
+				others = append(others, domain.OtherReceiptSetting{
+					DocType:    dt,
+					LastNumber: vals[0],
+				})
+			}
+		}
+	}
+
 	receipts := domain.NewReceiptNumberSettings(
 		r.FormValue("last_si"),
 		r.FormValue("last_dr"),
-		r.FormValue("last_other_receipt"),
+		others,
 	)
 
 	entries := []systemSettingEntry{
 		{"last_si", receipts.LastSI},
 		{"last_dr", receipts.LastDR},
-		{"last_other_receipt", receipts.LastOtherReceipt},
 	}
+	for _, o := range receipts.OtherReceipts {
+		entries = append(entries, systemSettingEntry{
+			key: "last_receipt_" + o.DocType,
+			val: o.LastNumber,
+		})
+	}
+
 	if err := upsertSystemSettings(entries); err != nil {
 		log.Printf("SaveReceiptSettingsHandler save error: %v", err)
 		setHXTriggerToast(w, "error", "Failed to save receipt settings.")
@@ -194,7 +294,7 @@ func (app *App) SaveReceiptSettingsHandler(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	app.LogActivity(r, "UPDATE", "receipt_settings", "receipts", fmt.Sprintf("Updated last receipt numbers (SI: %s, DR: %s, Other: %s)", receipts.LastSI, receipts.LastDR, receipts.LastOtherReceipt))
+	app.LogActivity(r, "UPDATE", "receipt_settings", "receipts", fmt.Sprintf("Updated last receipt numbers (SI: %s, DR: %s, Other types: %d)", receipts.LastSI, receipts.LastDR, len(receipts.OtherReceipts)))
 	setHXTrigger(w, map[string]any{
 		"show-toast": map[string]string{
 			"type":    "success",

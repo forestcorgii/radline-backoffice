@@ -2,35 +2,71 @@ package domain
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 )
 
-// ReceiptNumberSettings holds the last issued document numbers for SI, DR, and other receipts.
-type ReceiptNumberSettings struct {
-	LastSI           string
-	LastDR           string
-	LastOtherReceipt string
+// OtherReceiptSetting holds the last issued document number for a non-SI/DR receipt type.
+type OtherReceiptSetting struct {
+	DocType    string
+	LastNumber string
 }
 
-// NewReceiptNumberSettings constructs a trimmed ReceiptNumberSettings value object.
-func NewReceiptNumberSettings(lastSI, lastDR, lastOther string) ReceiptNumberSettings {
+// ReceiptNumberSettings holds the last issued document numbers for SI, DR, and all other used receipt types.
+type ReceiptNumberSettings struct {
+	LastSI        string
+	LastDR        string
+	OtherReceipts []OtherReceiptSetting
+}
+
+// NewReceiptNumberSettings constructs a normalized ReceiptNumberSettings value object.
+func NewReceiptNumberSettings(lastSI, lastDR string, others []OtherReceiptSetting) ReceiptNumberSettings {
+	byType := make(map[string]string)
+	for _, o := range others {
+		dt := strings.ToUpper(strings.TrimSpace(o.DocType))
+		if dt == "" || dt == "SI" || dt == "DR" {
+			continue
+		}
+		byType[dt] = strings.TrimSpace(o.LastNumber)
+	}
+
+	keys := make([]string, 0, len(byType))
+	for k := range byType {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	normalizedOthers := make([]OtherReceiptSetting, 0, len(keys))
+	for _, k := range keys {
+		normalizedOthers = append(normalizedOthers, OtherReceiptSetting{
+			DocType:    k,
+			LastNumber: byType[k],
+		})
+	}
+
 	return ReceiptNumberSettings{
-		LastSI:           strings.TrimSpace(lastSI),
-		LastDR:           strings.TrimSpace(lastDR),
-		LastOtherReceipt: strings.TrimSpace(lastOther),
+		LastSI:        strings.TrimSpace(lastSI),
+		LastDR:        strings.TrimSpace(lastDR),
+		OtherReceipts: normalizedOthers,
 	}
 }
 
 // NextForDocType returns the next receipt number for the given doc type, or "" if unconfigured.
 func (r ReceiptNumberSettings) NextForDocType(docType string) string {
-	switch strings.ToUpper(strings.TrimSpace(docType)) {
+	dt := strings.ToUpper(strings.TrimSpace(docType))
+	switch dt {
 	case "SI":
 		return IncrementDocNumber(r.LastSI)
 	case "DR":
 		return IncrementDocNumber(r.LastDR)
 	default:
-		return IncrementDocNumber(r.LastOtherReceipt)
+		for _, o := range r.OtherReceipts {
+			if o.DocType == dt {
+				return IncrementDocNumber(o.LastNumber)
+			}
+		}
+		return ""
 	}
 }
 
@@ -40,13 +76,27 @@ func (r ReceiptNumberSettings) WithUpdatedDocNumber(docType, docNumber string) R
 	if trimmed == "" {
 		return r
 	}
-	switch strings.ToUpper(strings.TrimSpace(docType)) {
+	dt := strings.ToUpper(strings.TrimSpace(docType))
+	switch dt {
 	case "SI":
 		r.LastSI = trimmed
 	case "DR":
 		r.LastDR = trimmed
 	default:
-		r.LastOtherReceipt = trimmed
+		others := make([]OtherReceiptSetting, 0, len(r.OtherReceipts)+1)
+		found := false
+		for _, o := range r.OtherReceipts {
+			if o.DocType == dt {
+				others = append(others, OtherReceiptSetting{DocType: dt, LastNumber: trimmed})
+				found = true
+			} else {
+				others = append(others, o)
+			}
+		}
+		if !found {
+			others = append(others, OtherReceiptSetting{DocType: dt, LastNumber: trimmed})
+		}
+		return NewReceiptNumberSettings(r.LastSI, r.LastDR, others)
 	}
 	return r
 }

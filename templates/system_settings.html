@@ -114,12 +114,14 @@
                     </label>
                     <input type="text" id="last-dr" name="last_dr" value="{{ .Receipts.LastDR }}" placeholder="e.g. DR-0001" class="form-input" style="width: 100%;">
                 </div>
+                {{ range .Receipts.OtherReceipts }}
                 <div>
-                    <label for="last-other-receipt" style="font-size: 0.75rem; font-weight: 500; color: var(--text-muted); display: block; margin-bottom: 4px;">
-                        Last Other Receipt
+                    <label for="other-receipt-{{ .DocType }}" style="font-size: 0.75rem; font-weight: 500; color: var(--text-muted); display: block; margin-bottom: 4px;">
+                        Last {{ .DocType }}
                     </label>
-                    <input type="text" id="last-other-receipt" name="last_other_receipt" value="{{ .Receipts.LastOtherReceipt }}" placeholder="e.g. SR-0001" class="form-input" style="width: 100%;">
+                    <input type="text" id="other-receipt-{{ .DocType }}" name="other_receipt_{{ .DocType }}" value="{{ .LastNumber }}" placeholder="e.g. {{ .DocType }}-0001" class="form-input" style="width: 100%;">
                 </div>
+                {{ end }}
             </div>
             <div style="display: flex; gap: 0.5rem;">
                 <button type="submit" class="btn" style="padding: 0.4rem 1rem; font-size: 0.8125rem;">

@@ -7,15 +7,28 @@ import (
 )
 
 func TestNewReceiptNumberSettings(t *testing.T) {
-	s := domain.NewReceiptNumberSettings("  SI-0010 ", " DR-0005  ", "  SR-0002 ")
+	others := []domain.OtherReceiptSetting{
+		{DocType: " sr ", LastNumber: " SR-0002 "},
+		{DocType: "OR", LastNumber: " OR-0010 "},
+		{DocType: "SI", LastNumber: "SI-9999"}, // should be ignored from others
+		{DocType: "", LastNumber: "X-1"},        // empty type ignored
+	}
+	s := domain.NewReceiptNumberSettings("  SI-0010 ", " DR-0005  ", others)
 	if s.LastSI != "SI-0010" {
 		t.Errorf("expected LastSI 'SI-0010', got %q", s.LastSI)
 	}
 	if s.LastDR != "DR-0005" {
 		t.Errorf("expected LastDR 'DR-0005', got %q", s.LastDR)
 	}
-	if s.LastOtherReceipt != "SR-0002" {
-		t.Errorf("expected LastOtherReceipt 'SR-0002', got %q", s.LastOtherReceipt)
+	if len(s.OtherReceipts) != 2 {
+		t.Fatalf("expected 2 other receipts, got %d: %+v", len(s.OtherReceipts), s.OtherReceipts)
+	}
+	// Sorted alphabetically: OR, SR
+	if s.OtherReceipts[0].DocType != "OR" || s.OtherReceipts[0].LastNumber != "OR-0010" {
+		t.Errorf("unexpected first other receipt: %+v", s.OtherReceipts[0])
+	}
+	if s.OtherReceipts[1].DocType != "SR" || s.OtherReceipts[1].LastNumber != "SR-0002" {
+		t.Errorf("unexpected second other receipt: %+v", s.OtherReceipts[1])
 	}
 }
 
@@ -47,7 +60,10 @@ func TestIncrementDocNumber(t *testing.T) {
 }
 
 func TestReceiptNumberSettingsNextAndUpdate(t *testing.T) {
-	s := domain.NewReceiptNumberSettings("SI-0041", "DR-0009", "SR-0100")
+	s := domain.NewReceiptNumberSettings("SI-0041", "DR-0009", []domain.OtherReceiptSetting{
+		{DocType: "SR", LastNumber: "SR-0100"},
+		{DocType: "OR", LastNumber: "OR-0200"},
+	})
 
 	if got := s.NextForDocType("SI"); got != "SI-0042" {
 		t.Errorf("expected next SI 'SI-0042', got %q", got)
@@ -61,22 +77,20 @@ func TestReceiptNumberSettingsNextAndUpdate(t *testing.T) {
 	if got := s.NextForDocType("SR"); got != "SR-0101" {
 		t.Errorf("expected next SR 'SR-0101', got %q", got)
 	}
-	if got := s.NextForDocType("OR"); got != "SR-0101" {
-		t.Errorf("expected other doc type 'OR' to use LastOtherReceipt, got %q", got)
+	if got := s.NextForDocType("OR"); got != "OR-0201" {
+		t.Errorf("expected next OR 'OR-0201', got %q", got)
 	}
-
-	empty := domain.ReceiptNumberSettings{}
-	if got := empty.NextForDocType("SI"); got != "" {
-		t.Errorf("expected empty next SI when unconfigured, got %q", got)
+	if got := s.NextForDocType("CR"); got != "" {
+		t.Errorf("expected empty next CR when unconfigured, got %q", got)
 	}
 
 	updated := s.WithUpdatedDocNumber("DR", "DR-0050")
-	if updated.LastDR != "DR-0050" || updated.LastSI != "SI-0041" || updated.LastOtherReceipt != "SR-0100" {
+	if updated.LastDR != "DR-0050" || updated.LastSI != "SI-0041" {
 		t.Errorf("unexpected WithUpdatedDocNumber result for DR: %+v", updated)
 	}
 
-	updatedOther := updated.WithUpdatedDocNumber("SR", "SR-0200")
-	if updatedOther.LastOtherReceipt != "SR-0200" {
-		t.Errorf("unexpected WithUpdatedDocNumber result for SR: %+v", updatedOther)
+	updatedCR := updated.WithUpdatedDocNumber("CR", "CR-0005")
+	if got := updatedCR.NextForDocType("CR"); got != "CR-0006" {
+		t.Errorf("expected newly added CR 'CR-0006', got %q", got)
 	}
 }
