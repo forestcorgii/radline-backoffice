@@ -1079,6 +1079,10 @@ function getOrCreateDirectoryDropdown(parent) {
 function handleDirectoryAutocomplete(kind, inputEl, tinInputId, addressInputId, contactInputId, termsSelectId) {
     const cfg = DIRECTORY_AUTOCOMPLETE_CONFIG[kind];
     if (!cfg || !inputEl) return;
+    if (inputEl._suppressAutocomplete) {
+        inputEl._suppressAutocomplete = false;
+        return;
+    }
     const query = inputEl.value.trim();
     const parent = inputEl.parentElement;
     if (!parent) return;
@@ -1093,7 +1097,6 @@ function handleDirectoryAutocomplete(kind, inputEl, tinInputId, addressInputId, 
 
         dropdown.innerHTML = records.map((rec, idx) => {
             const rName = rec.name || rec.Name || '';
-            const rCode = rec.code || rec.Code || '';
             const rTin = rec.tin_no || rec.TINNo || '';
             const rAddr = rec.address || rec.Address || '';
             const rContact = rec.contact_person || rec.ContactPerson || '';
@@ -1106,13 +1109,9 @@ function handleDirectoryAutocomplete(kind, inputEl, tinInputId, addressInputId, 
                  data-address="${escapeCustHtml(rAddr)}"
                  data-contact="${escapeCustHtml(rContact)}"
                  data-terms="${escapeCustHtml(rTerms)}"
-                 onmousedown="${cfg.applyFn}(this, '${inputEl.id}', '${tinInputId || ''}', '${addressInputId || ''}', '${contactInputId || ''}', '${termsSelectId || ''}')">
+                 onmousedown="event.preventDefault(); ${cfg.applyFn}(this, '${inputEl.id}', '${tinInputId || ''}', '${addressInputId || ''}', '${contactInputId || ''}', '${termsSelectId || ''}')">
                 <div style="font-weight: 600; font-size: 0.8125rem; color: var(--text-main);">${escapeCustHtml(rName)}</div>
-                <div style="font-size: 0.75rem; color: var(--text-muted); display: flex; gap: 0.5rem; margin-top: 2px;">
-                    <span style="font-family: monospace; background: var(--bg-surface-elevated, #f1f5f9); padding: 0 4px; border-radius: 3px;">${escapeCustHtml(rCode)}</span>
-                    ${rTin ? `<span>• TIN: ${escapeCustHtml(rTin)}</span>` : ''}
-                    ${rAddr ? `<span>• ${escapeCustHtml(rAddr.length > 30 ? rAddr.slice(0, 30) + '...' : rAddr)}</span>` : ''}
-                </div>
+                ${rTin ? `<div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">TIN: ${escapeCustHtml(rTin)}</div>` : ''}
             </div>
         `;
         }).join('');
@@ -1183,6 +1182,12 @@ function handleDirectoryKeydown(kind, event, inputEl, tinInputId, addressInputId
 }
 
 function applyDirectorySelection(itemEl, nameInputId, tinInputId, addressInputId, contactInputId, termsSelectId) {
+    clearTimeout(_dirSearchDebounceTimers.customer);
+    clearTimeout(_dirSearchDebounceTimers.supplier);
+
+    const dropdown = itemEl.closest('.dropdown-list');
+    if (dropdown) dropdown.style.display = 'none';
+
     const name = itemEl.getAttribute('data-name') || '';
     const tin = itemEl.getAttribute('data-tin') || '';
     const address = itemEl.getAttribute('data-address') || '';
@@ -1192,8 +1197,10 @@ function applyDirectorySelection(itemEl, nameInputId, tinInputId, addressInputId
     if (nameInputId) {
         const nameEl = document.getElementById(nameInputId);
         if (nameEl) {
+            nameEl._suppressAutocomplete = true;
             nameEl.value = name;
             nameEl.dispatchEvent(new Event('input', { bubbles: true }));
+            nameEl._suppressAutocomplete = false;
             nameEl.dispatchEvent(new Event('change', { bubbles: true }));
         }
     }
@@ -1230,9 +1237,6 @@ function applyDirectorySelection(itemEl, nameInputId, tinInputId, addressInputId
             }
         }
     }
-
-    const dropdown = itemEl.closest('.dropdown-list');
-    if (dropdown) dropdown.style.display = 'none';
 }
 
 function handleCustomerAutocomplete(inputEl, tinInputId, addressInputId, contactInputId, termsSelectId) {
