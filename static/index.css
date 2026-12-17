@@ -4866,3 +4866,51 @@ th.sticky-col-1 {
 .receipt-drawer-table tbody tr:last-child td {
 	border-bottom: none;
 }
+
+/* Report Tables: Prominent Horizontal & Vertical Scrollbars */
+.report-table-container {
+	overflow: auto !important;
+	scrollbar-width: auto;
+	scrollbar-color: hsl(215 20% 65%) hsl(var(--muted) / 0.65);
+}
+
+.report-table-container::-webkit-scrollbar,
+.report-hscroll-top::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+
+.report-table-container::-webkit-scrollbar-track,
+.report-hscroll-top::-webkit-scrollbar-track {
+	background: hsl(var(--muted) / 0.75);
+	border-radius: 5px;
+}
+
+.report-table-container::-webkit-scrollbar-thumb,
+.report-hscroll-top::-webkit-scrollbar-thumb {
+	background: hsl(215 20% 68%);
+	border-radius: 5px;
+	border: 2px solid transparent;
+	background-clip: content-box;
+}
+
+.report-table-container::-webkit-scrollbar-thumb:hover,
+.report-hscroll-top::-webkit-scrollbar-thumb:hover {
+	background: hsl(215 22% 52%);
+	background-clip: content-box;
+}
+
+.report-hscroll-top {
+	width: 100%;
+	overflow-x: auto;
+	overflow-y: hidden;
+	height: 12px;
+	margin-top: 0.35rem;
+	margin-bottom: -0.25rem;
+	scrollbar-width: auto;
+	scrollbar-color: hsl(215 20% 65%) hsl(var(--muted) / 0.65);
+}
+
+.report-hscroll-top-spacer {
+	height: 1px;
+}

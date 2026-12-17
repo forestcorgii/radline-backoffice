@@ -1,0 +1,219 @@
+{{ define "report_filter_bar.html" }}
+<div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.75rem; margin-bottom:0.875rem; padding-bottom:0.625rem; border-bottom:1px solid hsl(var(--border) / 0.8);">
+    <div>
+        <h3 style="font-size:1rem; font-weight:700; margin:0; color:var(--text-main);">{{ .ReportTitle }}</h3>
+    </div>
+    <div style="display:flex; flex-wrap:wrap; gap:0.45rem; align-items:center;">
+        <button type="button" class="btn btn-secondary btn-sm"
+            onclick="window.exportReport('{{ .ExportBaseURL }}', 'xlsx', 'report-filter-form')"
+            title="Export to Excel (.xlsx)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <path d="M8 13h2l2 3 2-3h2"></path>
+            </svg>
+            <span>Export XLSX</span>
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm"
+            onclick="window.exportReport('{{ .ExportBaseURL }}', 'csv', 'report-filter-form')"
+            title="Export to CSV (.csv)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>Export CSV</span>
+        </button>
+        <button type="button" class="btn btn-primary btn-sm"
+            onclick="window.exportReport('{{ .ExportBaseURL }}', 'pdf', 'report-filter-form')"
+            title="Export to PDF (.pdf)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <line x1="16" y1="13" x2="8" y2="13"></line>
+                <line x1="16" y1="17" x2="8" y2="17"></line>
+            </svg>
+            <span>Export PDF</span>
+        </button>
+    </div>
+</div>
+
+<form id="report-filter-form" style="display:contents;" onsubmit="return false;" hx-indicator="#report-loading-indicator">
+    <div class="search-filter-bar">
+        <div class="listview-search-row">
+            <div class="flex-grow" data-filter="search">
+                <div class="listview-search-wrap">
+                    <span class="listview-search-icon">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                    </span>
+                    <input type="text" name="search" value="{{ .Filter.Search }}"
+                        placeholder="Search by doc #, customer, TIN, item code/description..."
+                        hx-get="{{ .ReportPath }}" hx-trigger="keyup changed delay:300ms, search"
+                        hx-target="#report-results" hx-include="#report-filter-form"
+                        hx-indicator="#report-loading-indicator" class="form-input">
+                    <button type="button" class="listview-search-clear" onclick="clearListSearch(this)" title="Clear search">&times;</button>
+                </div>
+            </div>
+            <button type="button" class="btn btn-secondary mobile-filter-toggle-btn" onclick="toggleMobileFilters(this)" aria-expanded="false">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                <span>Filters</span>
+                <span class="filter-active-badge" data-count="0"></span>
+            </button>
+        </div>
+
+        <div class="filter-collapsible-group">
+            <div class="filter-item filter-period" data-filter="date_preset">
+                <select name="date_preset" id="report_date_preset" class="form-input" title="Period"
+                    onchange="window.applyReportDatePreset(this)"
+                    hx-get="{{ .ReportPath }}" hx-target="#report-results" hx-include="#report-filter-form" hx-trigger="change">
+                    <option value="all" {{ if or (eq .Filter.DatePreset "") (eq .Filter.DatePreset "all") }}selected{{ end }}>All Dates</option>
+                    <option value="today" {{ if eq .Filter.DatePreset "today" }}selected{{ end }}>Today</option>
+                    <option value="this_week" {{ if eq .Filter.DatePreset "this_week" }}selected{{ end }}>This Week</option>
+                    <option value="this_month" {{ if eq .Filter.DatePreset "this_month" }}selected{{ end }}>This Month</option>
+                    <option value="last_month" {{ if eq .Filter.DatePreset "last_month" }}selected{{ end }}>Last Month</option>
+                    <option value="this_quarter" {{ if eq .Filter.DatePreset "this_quarter" }}selected{{ end }}>This Quarter</option>
+                    <option value="this_year" {{ if eq .Filter.DatePreset "this_year" }}selected{{ end }}>This Year</option>
+                    <option value="custom" {{ if eq .Filter.DatePreset "custom" }}selected{{ end }}>Custom Range</option>
+                </select>
+            </div>
+
+            <div class="filter-item filter-date" data-filter="start_date">
+                <input type="date" name="start_date" id="report_start_date" value="{{ .Filter.StartDate }}" class="form-input" title="Start Date"
+                    onchange="document.getElementById('report_date_preset').value='custom';"
+                    hx-get="{{ .ReportPath }}" hx-target="#report-results" hx-include="#report-filter-form" hx-trigger="change">
+            </div>
+
+            <div class="filter-item filter-date" data-filter="end_date">
+                <input type="date" name="end_date" id="report_end_date" value="{{ .Filter.EndDate }}" class="form-input" title="End Date"
+                    onchange="document.getElementById('report_date_preset').value='custom';"
+                    hx-get="{{ .ReportPath }}" hx-target="#report-results" hx-include="#report-filter-form" hx-trigger="change">
+            </div>
+
+            <div class="filter-item" data-filter="doc_status" style="min-width: 11.5rem;">
+                <select name="doc_status" class="form-input" title="Document Status"
+                    hx-get="{{ .ReportPath }}" hx-target="#report-results" hx-include="#report-filter-form" hx-trigger="change">
+                    <option value="active_posted" {{ if or (eq .Filter.DocStatus "") (eq .Filter.DocStatus "active_posted") }}selected{{ end }}>Active &amp; Posted (Default)</option>
+                    <option value="all" {{ if eq .Filter.DocStatus "all" }}selected{{ end }}>All Statuses</option>
+                    <option value="Active" {{ if eq .Filter.DocStatus "Active" }}selected{{ end }}>Active Only</option>
+                    <option value="Posted" {{ if eq .Filter.DocStatus "Posted" }}selected{{ end }}>Posted Only</option>
+                    <option value="Cancelled/Return" {{ if eq .Filter.DocStatus "Cancelled/Return" }}selected{{ end }}>Cancelled/Return</option>
+                </select>
+            </div>
+
+            <div class="filter-item filter-select" data-filter="doc_type" style="position:relative;">
+                <div class="customize-view-container" id="report-doc-type-dropdown" style="width:100%;">
+                    <button type="button" id="report-doc-type-btn" class="form-input"
+                        onclick="window.toggleReportDocTypeMenu(event)"
+                        style="display:flex; align-items:center; justify-content:space-between; gap:0.4rem; width:100%; min-width:9.5rem; text-align:left; cursor:pointer; background:hsl(var(--background));"
+                        title="Doc Type (Multi-Select)" aria-expanded="false">
+                        <span id="report-doc-type-label" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ .Filter.DocTypeLabel }}</span>
+                        <svg width="12" height="12" viewBox="0 0 20 20" fill="currentColor" style="flex-shrink:0; opacity:0.65;">
+                            <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                        </svg>
+                    </button>
+                    <div id="report-doc-type-menu" class="customize-view-popover" style="min-width:12.5rem; left:0; right:auto; padding:0.5rem 0.65rem;">
+                        <div style="font-size:0.7rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; margin-bottom:0.35rem;">Select Doc Types</div>
+                        <label class="customize-checkbox-item" style="display:flex; align-items:center; gap:0.45rem; padding:0.25rem 0; cursor:pointer;">
+                            <input type="checkbox" name="doc_type" value="SI" {{ if .Filter.HasDocType "SI" }}checked{{ end }}
+                                onchange="window.updateReportDocTypeLabel(this)"
+                                hx-get="{{ .ReportPath }}" hx-target="#report-results" hx-include="#report-filter-form" hx-trigger="change">
+                            <span>SI (Sales Invoice)</span>
+                        </label>
+                        <label class="customize-checkbox-item" style="display:flex; align-items:center; gap:0.45rem; padding:0.25rem 0; cursor:pointer;">
+                            <input type="checkbox" name="doc_type" value="DR" {{ if .Filter.HasDocType "DR" }}checked{{ end }}
+                                onchange="window.updateReportDocTypeLabel(this)"
+                                hx-get="{{ .ReportPath }}" hx-target="#report-results" hx-include="#report-filter-form" hx-trigger="change">
+                            <span>DR (Delivery Receipt)</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="filter-item filter-select" data-filter="supplier">
+                <select name="supplier" class="form-input" title="Supplier"
+                    hx-get="{{ .ReportPath }}" hx-target="#report-results" hx-include="#report-filter-form" hx-trigger="change">
+                    <option value="all" {{ if or (eq .Filter.Supplier "") (eq .Filter.Supplier "all") }}selected{{ end }}>All Suppliers</option>
+                    {{ range .Suppliers }}
+                    <option value="{{ . }}" {{ if eq $.Filter.Supplier . }}selected{{ end }}>{{ . }}</option>
+                    {{ end }}
+                </select>
+            </div>
+
+            <div class="filter-item" data-filter="customer" style="min-width: 10rem;">
+                <input type="text" name="customer" value="{{ .Filter.Customer }}" placeholder="Customer filter..." class="form-input" title="Customer Name"
+                    hx-get="{{ .ReportPath }}" hx-trigger="keyup changed delay:300ms, search"
+                    hx-target="#report-results" hx-include="#report-filter-form">
+            </div>
+
+            {{ if eq .ReportMode "overview" }}
+            <div class="filter-item filter-select" data-filter="group_by">
+                <select name="group_by" class="form-input" title="Period Grouping"
+                    hx-get="{{ .ReportPath }}" hx-target="#report-results" hx-include="#report-filter-form" hx-trigger="change">
+                    <option value="month" {{ if or (eq .Filter.GroupBy "") (eq .Filter.GroupBy "month") }}selected{{ end }}>Group: Monthly</option>
+                    <option value="day" {{ if eq .Filter.GroupBy "day" }}selected{{ end }}>Group: Daily</option>
+                </select>
+            </div>
+            {{ else if eq .ReportMode "cost_anomaly" }}
+            <div class="filter-item" data-filter="anomaly_type" style="min-width: 13.5rem;">
+                <select name="anomaly_type" class="form-input" title="Anomaly Type"
+                    hx-get="{{ .ReportPath }}" hx-target="#report-results" hx-include="#report-filter-form" hx-trigger="change">
+                    <option value="mismatch_and_missing_pl" {{ if or (eq .Filter.AnomalyType "") (eq .Filter.AnomalyType "mismatch_and_missing_pl") }}selected{{ end }}>Cost Mismatch &amp; Missing PL</option>
+                    <option value="cost_mismatch" {{ if eq .Filter.AnomalyType "cost_mismatch" }}selected{{ end }}>Cost Mismatch Only</option>
+                    <option value="inferred_mismatch" {{ if eq .Filter.AnomalyType "inferred_mismatch" }}selected{{ end }}>Inferred PL Mismatches Only</option>
+                    <option value="pl_not_found" {{ if eq .Filter.AnomalyType "pl_not_found" }}selected{{ end }}>PL Not Found / No PL</option>
+                    <option value="all_anomalies" {{ if eq .Filter.AnomalyType "all_anomalies" }}selected{{ end }}>All Anomalies</option>
+                </select>
+            </div>
+            <div class="filter-item" data-filter="sort" style="min-width: 13rem;">
+                <select name="sort" class="form-input" title="Rank / Sort By"
+                    hx-get="{{ .ReportPath }}" hx-target="#report-results" hx-include="#report-filter-form" hx-trigger="change">
+                    <option value="variance_total_desc" {{ if or (eq .Filter.Sort "") (eq .Filter.Sort "variance_total_desc") }}selected{{ end }}>Rank: Variance Impact (₱ Total)</option>
+                    <option value="variance_unit_desc" {{ if eq .Filter.Sort "variance_unit_desc" }}selected{{ end }}>Rank: Unit Variance (₱ / Unit)</option>
+                    <option value="variance_pct_desc" {{ if eq .Filter.Sort "variance_pct_desc" }}selected{{ end }}>Rank: Variance % (Highest)</option>
+                    <option value="date_desc" {{ if eq .Filter.Sort "date_desc" }}selected{{ end }}>Date: Newest First</option>
+                    <option value="date_asc" {{ if eq .Filter.Sort "date_asc" }}selected{{ end }}>Date: Oldest First</option>
+                </select>
+            </div>
+            <div class="filter-item filter-limit" data-filter="limit">
+                <select name="limit" class="form-input" title="Rows to Display"
+                    hx-get="{{ .ReportPath }}" hx-target="#report-results" hx-include="#report-filter-form" hx-trigger="change">
+                    <option value="50" {{ if eq .Filter.Limit 50 }}selected{{ end }}>Show 50</option>
+                    <option value="100" {{ if eq .Filter.Limit 100 }}selected{{ end }}>Show 100</option>
+                    <option value="250" {{ if eq .Filter.Limit 250 }}selected{{ end }}>Show 250</option>
+                    <option value="500" {{ if eq .Filter.Limit 500 }}selected{{ end }}>Show 500</option>
+                    <option value="all" {{ if eq .Filter.Limit 0 }}selected{{ end }}>Show All</option>
+                </select>
+            </div>
+            {{ else }}
+            <div class="filter-item filter-select" data-filter="sort">
+                <select name="sort" class="form-input" title="Sort By"
+                    hx-get="{{ .ReportPath }}" hx-target="#report-results" hx-include="#report-filter-form" hx-trigger="change">
+                    <option value="date_desc" {{ if or (eq .Filter.Sort "") (eq .Filter.Sort "date_desc") }}selected{{ end }}>Newest First</option>
+                    <option value="date_asc" {{ if eq .Filter.Sort "date_asc" }}selected{{ end }}>Oldest First</option>
+                    <option value="sales_desc" {{ if eq .Filter.Sort "sales_desc" }}selected{{ end }}>Highest Sales</option>
+                    <option value="profit_desc" {{ if eq .Filter.Sort "profit_desc" }}selected{{ end }}>Highest Profit</option>
+                </select>
+            </div>
+            <div class="filter-item filter-limit" data-filter="limit">
+                <select name="limit" class="form-input" title="Rows to Display"
+                    hx-get="{{ .ReportPath }}" hx-target="#report-results" hx-include="#report-filter-form" hx-trigger="change">
+                    <option value="50" {{ if eq .Filter.Limit 50 }}selected{{ end }}>Show 50</option>
+                    <option value="100" {{ if eq .Filter.Limit 100 }}selected{{ end }}>Show 100</option>
+                    <option value="250" {{ if eq .Filter.Limit 250 }}selected{{ end }}>Show 250</option>
+                    <option value="500" {{ if eq .Filter.Limit 500 }}selected{{ end }}>Show 500</option>
+                    <option value="all" {{ if eq .Filter.Limit 0 }}selected{{ end }}>Show All</option>
+                </select>
+            </div>
+            {{ end }}
+
+            <button type="button" class="btn btn-secondary btn-sm"
+                onclick="window.resetReportFilters('report-filter-form', '{{ .ReportPath }}')"
+                title="Reset Filters">Reset</button>
+        </div>
+    </div>
+</form>
+
+<div id="report-loading-indicator" class="htmx-indicator" style="font-size:0.75rem; color:var(--text-muted); margin-bottom:0.5rem;">
+    Updating report...
+</div>
+{{ end }}

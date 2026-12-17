@@ -1,0 +1,12 @@
+{{ define "report_sales_receipts.html" }}
+{{ template "base.html" . }}
+{{ end }}
+
+{{ define "content" }}
+<div class="card">
+    {{ template "report_filter_bar.html" . }}
+    <div id="report-results">
+        {{ template "report_sales_receipts_results.html" . }}
+    </div>
+</div>
+{{ end }}

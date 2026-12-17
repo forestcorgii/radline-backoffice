@@ -1,0 +1,76 @@
+{{ define "report_sales_line_items_results.html" }}
+{{ template "report_active_filters.html" . }}
+
+<div class="listview-summary-bar" style="margin-bottom: 0.75rem;">
+    <div class="listview-summary-count">
+        <span>Showing <strong>{{ len .Lines }}</strong> of <strong>{{ .TotalCount }}</strong> line items (export includes all {{ .TotalCount }})</span>
+    </div>
+    <div class="listview-summary-metrics">
+        <span class="summary-pill">Total Sales: <strong>₱{{ money .Totals.TotalSales }}</strong></span>
+        <span class="summary-pill">Total Cost: <strong>₱{{ money .Totals.TotalCost }}</strong></span>
+        <span class="summary-pill">Deductions: <strong>₱{{ money .Totals.TotalDeductions }}</strong></span>
+        <span class="summary-pill summary-pill-primary">Total Remit: <strong>₱{{ money .Totals.TotalRemit }}</strong></span>
+        <span class="summary-pill summary-pill-success">Net Profit: <strong>₱{{ money .Totals.TotalProfit }}</strong> ({{ printf "%.2f" .Totals.ProfitMargin }}%)</span>
+    </div>
+</div>
+
+{{ if eq (len .Lines) 0 }}
+<div style="text-align:center; padding:2.5rem 1rem; color:var(--text-muted); border:1px dashed hsl(var(--border)); border-radius:0.5rem;">
+    No sales line items match the selected filters.
+</div>
+{{ else }}
+<div class="table-container report-table-container" style="max-height: 62vh; overflow: auto;">
+    <table>
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Status</th>
+                <th>Doc Type / No.</th>
+                <th>Customer</th>
+                <th>Supplier</th>
+                <th>Item</th>
+                <th>UOM</th>
+                <th class="num">Qty</th>
+                <th class="num">Price</th>
+                <th class="num">Total Sales</th>
+                <th class="num">Cost</th>
+                <th class="num">Total Cost</th>
+                <th class="num">Patong</th>
+                <th class="num">POS</th>
+                <th class="num">WT 2307</th>
+                <th class="num">Total Remit</th>
+                <th class="num">Profit</th>
+                <th class="num">Margin</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{ range .Lines }}
+            <tr>
+                <td style="white-space:nowrap;">{{ .DocDate.Format "2006-01-02" }}</td>
+                <td><span class="badge">{{ .DocStatus }}</span></td>
+                <td style="white-space:nowrap;"><strong>{{ .DocType }}</strong> {{ .DocNumber }}</td>
+                <td>{{ if .CustomerName }}{{ .CustomerName }}{{ end }}</td>
+                <td>{{ .Supplier }}</td>
+                <td>
+                    <strong>{{ .ItemCode }}</strong>
+                    <div style="font-size:0.7rem; color:var(--text-muted);">{{ .Description }}</div>
+                </td>
+                <td>{{ .UOM }}</td>
+                <td class="num">{{ printf "%.2f" .Qty }}</td>
+                <td class="num">₱{{ money .Price }}</td>
+                <td class="num"><strong>₱{{ money .TotalSales }}</strong></td>
+                <td class="num">₱{{ money .Cost }}</td>
+                <td class="num">₱{{ money .TotalCost }}</td>
+                <td class="num">₱{{ money .Patong }}</td>
+                <td class="num">₱{{ money .POSCharge }}</td>
+                <td class="num">₱{{ money .WT2307 }}</td>
+                <td class="num"><strong>₱{{ money .TotalRemit }}</strong></td>
+                <td class="num"><strong>₱{{ money .Profit }}</strong></td>
+                <td class="num">{{ printf "%.2f" .ProfitMargin }}%</td>
+            </tr>
+            {{ end }}
+        </tbody>
+    </table>
+</div>
+{{ end }}
+{{ end }}

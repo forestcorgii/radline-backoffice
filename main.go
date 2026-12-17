@@ -198,6 +198,16 @@ func main() {
 	mux.HandleFunc("GET /sales/item-defaults", app.RequirePermission(domain.PermSalesView, app.SaleItemDefaultsJSONHandler))
 	mux.HandleFunc("GET /sales/receipt/{id}", app.RequirePermission(domain.PermSalesView, app.SaleReceiptModalHandler))
 
+	// Reports Routing
+	mux.HandleFunc("GET /reports/sales-overview", app.RequirePermission(domain.PermSalesView, app.SalesOverviewReportHandler))
+	mux.HandleFunc("GET /reports/sales-overview/export", app.RequirePermission(domain.PermSalesView, app.ExportSalesOverviewHandler))
+	mux.HandleFunc("GET /reports/sales-line-items", app.RequirePermission(domain.PermSalesView, app.SalesLineItemsReportHandler))
+	mux.HandleFunc("GET /reports/sales-line-items/export", app.RequirePermission(domain.PermSalesView, app.ExportSalesLineItemsHandler))
+	mux.HandleFunc("GET /reports/sales-receipts", app.RequirePermission(domain.PermSalesView, app.SalesReceiptsReportHandler))
+	mux.HandleFunc("GET /reports/sales-receipts/export", app.RequirePermission(domain.PermSalesView, app.ExportSalesReceiptsHandler))
+	mux.HandleFunc("GET /reports/cost-anomaly", app.RequirePermission(domain.PermSalesView, app.CostAnomalyReportHandler))
+	mux.HandleFunc("GET /reports/cost-anomaly/export", app.RequirePermission(domain.PermSalesView, app.ExportCostAnomalyReportHandler))
+
 	// Settings CRUD
 	mux.HandleFunc("GET /settings", app.RequirePermission(domain.PermSettingsView, app.SettingsHandler))
 	mux.HandleFunc("GET /settings/system", app.RequirePermission(domain.PermSettingsView, app.SystemSettingsHandler))
@@ -305,6 +315,7 @@ func parseTemplates() map[string]*template.Template {
 		"roles.html", "users.html", "activity_logs.html", "system_settings.html",
 		"goals.html", "reminders.html",
 		"form_quotation.html", "form_purchase_order.html", "form_sales_receipt.html",
+		"report_sales_overview.html", "report_sales_line_items.html", "report_sales_receipts.html", "report_cost_anomaly.html",
 	}
 
 	for _, page := range pages {
@@ -358,6 +369,14 @@ func parseTemplates() map[string]*template.Template {
 			files = append(files, "templates/item_select.html")
 		} else if page == "activity_logs.html" {
 			files = append(files, "templates/activity_logs_results.html")
+		} else if page == "report_sales_overview.html" {
+			files = append(files, "templates/report_filter_bar.html", "templates/report_active_filters.html", "templates/report_sales_overview_results.html")
+		} else if page == "report_sales_line_items.html" {
+			files = append(files, "templates/report_filter_bar.html", "templates/report_active_filters.html", "templates/report_sales_line_items_results.html")
+		} else if page == "report_sales_receipts.html" {
+			files = append(files, "templates/report_filter_bar.html", "templates/report_active_filters.html", "templates/report_sales_receipts_results.html")
+		} else if page == "report_cost_anomaly.html" {
+			files = append(files, "templates/report_filter_bar.html", "templates/report_active_filters.html", "templates/report_cost_anomaly_results.html")
 		}
 
 		t = template.Must(t.ParseFiles(files...))
@@ -384,6 +403,7 @@ func parseTemplates() map[string]*template.Template {
 		"sale_row.html", "sale_edit_row.html", "sale_receipt_modal.html",
 		"activity_logs_results.html",
 		"dashboard_trends.html", "dashboard_top_products.html",
+		"report_sales_overview_results.html", "report_sales_line_items_results.html", "report_sales_receipts_results.html", "report_cost_anomaly_results.html",
 	}
 	for _, frag := range fragments {
 		t := template.New(frag).Funcs(funcMap)
@@ -428,6 +448,8 @@ func parseTemplates() map[string]*template.Template {
 			files = append(files, "templates/supplier_row.html")
 		} else if frag == "suppliers_results.html" {
 			files = append(files, "templates/supplier_row.html", "templates/supplier_rows.html")
+		} else if frag == "report_sales_overview_results.html" || frag == "report_sales_line_items_results.html" || frag == "report_sales_receipts_results.html" || frag == "report_cost_anomaly_results.html" {
+			files = append(files, "templates/report_active_filters.html")
 		}
 		t = template.Must(t.ParseFiles(files...))
 		templates[frag] = t

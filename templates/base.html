@@ -11,7 +11,7 @@
     <!-- Google Fonts for Modern Typography -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="/static/index.css?v=8.4">
+    <link rel="stylesheet" href="/static/index.css?v=8.5">
     <!-- PWA & Mobile Web App Meta -->
     <meta name="theme-color" content="#1d4ed8">
     <meta name="mobile-web-app-capable" content="yes">
@@ -126,6 +126,108 @@
                         </div>
                     </div>
                 </a>
+
+                <!-- Reports Dropdown -->
+                <div class="sidebar-dropdown" id="reports-dropdown">
+                    <button class="sidebar-dropdown-trigger" onclick="toggleSidebarDropdown(event)"
+                        title="Reports: Sales overview, line items & receipts">
+                        <div class="nav-item-content">
+                            <div class="nav-icon-wrapper">
+                                <svg class="nav-icon" viewBox="0 0 24 24" width="16" height="16" stroke="currentColor"
+                                    stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                    <line x1="18" y1="20" x2="18" y2="10"></line>
+                                    <line x1="12" y1="20" x2="12" y2="4"></line>
+                                    <line x1="6" y1="20" x2="6" y2="14"></line>
+                                </svg>
+                            </div>
+                            <div class="nav-text-group">
+                                <span class="nav-title">Reports</span>
+                                <span class="nav-subtitle">Sales & financial reports</span>
+                            </div>
+                        </div>
+                        <svg class="chevron-icon" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd"
+                                d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
+                                clip-rule="evenodd" />
+                        </svg>
+                    </button>
+                    <div class="sidebar-dropdown-menu">
+                        <a href="/reports/sales-overview" hx-get="/reports/sales-overview" hx-target="#main-content"
+                            hx-push-url="true" onclick="closeMobileSidebarOnNav()"
+                            title="Sales Overview Report: KPIs & breakdowns">
+                            <div class="nav-item-content">
+                                <div class="nav-icon-wrapper mini">
+                                    <svg class="nav-icon" viewBox="0 0 24 24" width="14" height="14"
+                                        stroke="currentColor" stroke-width="2" fill="none">
+                                        <path d="M21.21 15.89A10 10 0 1 1 8 2.83"></path>
+                                        <path d="M22 12A10 10 0 0 0 12 2v10z"></path>
+                                    </svg>
+                                </div>
+                                <div class="nav-text-group">
+                                    <span class="nav-title">Sales Overview</span>
+                                    <span class="nav-subtitle">KPIs, period & top breakdowns</span>
+                                </div>
+                            </div>
+                        </a>
+                        <a href="/reports/sales-line-items" hx-get="/reports/sales-line-items" hx-target="#main-content"
+                            hx-push-url="true" onclick="closeMobileSidebarOnNav()"
+                            title="Sales Detailed Report by Line Item">
+                            <div class="nav-item-content">
+                                <div class="nav-icon-wrapper mini">
+                                    <svg class="nav-icon" viewBox="0 0 24 24" width="14" height="14"
+                                        stroke="currentColor" stroke-width="2" fill="none">
+                                        <line x1="8" y1="6" x2="21" y2="6"></line>
+                                        <line x1="8" y1="12" x2="21" y2="12"></line>
+                                        <line x1="8" y1="18" x2="21" y2="18"></line>
+                                        <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                                        <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                                        <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                                    </svg>
+                                </div>
+                                <div class="nav-text-group">
+                                    <span class="nav-title">Sales by Line Item</span>
+                                    <span class="nav-subtitle">Detailed item-level ledger</span>
+                                </div>
+                            </div>
+                        </a>
+                        <a href="/reports/sales-receipts" hx-get="/reports/sales-receipts" hx-target="#main-content"
+                            hx-push-url="true" onclick="closeMobileSidebarOnNav()"
+                            title="Sales Detailed Report by Receipt">
+                            <div class="nav-item-content">
+                                <div class="nav-icon-wrapper mini">
+                                    <svg class="nav-icon" viewBox="0 0 24 24" width="14" height="14"
+                                        stroke="currentColor" stroke-width="2" fill="none">
+                                        <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"></path>
+                                        <line x1="8" y1="8" x2="16" y2="8"></line>
+                                        <line x1="8" y1="12" x2="16" y2="12"></line>
+                                    </svg>
+                                </div>
+                                <div class="nav-text-group">
+                                    <span class="nav-title">Sales by Receipt</span>
+                                    <span class="nav-subtitle">Grouped SI/DR documents</span>
+                                </div>
+                            </div>
+                        </a>
+                        <a href="/reports/cost-anomaly" hx-get="/reports/cost-anomaly" hx-target="#main-content"
+                            hx-push-url="true" onclick="closeMobileSidebarOnNav()"
+                            title="Audit Report: Item Cost Anomaly (Sales vs PL)">
+                            <div class="nav-item-content">
+                                <div class="nav-icon-wrapper mini">
+                                    <svg class="nav-icon" viewBox="0 0 24 24" width="14" height="14"
+                                        stroke="currentColor" stroke-width="2" fill="none">
+                                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                                        <line x1="12" y1="9" x2="12" y2="13"></line>
+                                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                                    </svg>
+                                </div>
+                                <div class="nav-text-group">
+                                    <span class="nav-title">Item Cost Anomaly</span>
+                                    <span class="nav-subtitle">Audit sales cost vs PL cost</span>
+                                </div>
+                            </div>
+                        </a>
+                    </div>
+                </div>
 
                 <!-- Earning Goals -->
                 <a href="/goals" hx-get="/goals" onclick="closeMobileSidebarOnNav()"
@@ -873,7 +975,7 @@
     <!-- Toast Notifications Container -->
     <div id="toast-container" class="toast-container"></div>
 
-    <script src="/static/js/base-ui.js?v=8.4"></script>
+    <script src="/static/js/base-ui.js?v=8.5"></script>
 
     <!-- shadcn/ui Alert Dialog Component -->
     <div id="shadcn-alert-dialog" class="alert-dialog-overlay" style="display: none;" role="dialog" aria-modal="true"

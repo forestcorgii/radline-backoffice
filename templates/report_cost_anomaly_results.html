@@ -1,0 +1,94 @@
+{{ define "report_cost_anomaly_results.html" }}
+{{ template "report_active_filters.html" . }}
+
+<div class="listview-summary-bar" style="margin-bottom: 0.75rem;">
+    <div class="listview-summary-count">
+        <span>Showing <strong>{{ len .Rows }}</strong> of <strong>{{ .TotalMismatchCount }}</strong> anomalies (audited <strong>{{ .Report.Summary.TotalAuditedLines }}</strong> lines &middot; <strong>{{ .Report.Summary.MatchedOKCount }}</strong> exact matches)</span>
+    </div>
+    <div class="listview-summary-metrics">
+        <span class="summary-pill">Cost Mismatches: <strong>{{ .Report.Summary.CostMismatchCount }}</strong></span>
+        <span class="summary-pill">PL Not Found: <strong>{{ .Report.Summary.PLNotFoundCount }}</strong></span>
+        <span class="summary-pill">Sale Cost: <strong>₱{{ money .Report.Summary.TotalSaleCost }}</strong></span>
+        <span class="summary-pill">Expected PL Cost: <strong>₱{{ money .Report.Summary.TotalExpectedCost }}</strong></span>
+        <span class="summary-pill summary-pill-primary">Net Variance: <strong>₱{{ money .Report.Summary.NetVariance }}</strong></span>
+        <span class="summary-pill" style="border-color:hsl(var(--destructive) / 0.35); color:hsl(var(--destructive));">Abs. Variance Impact: <strong>₱{{ money .Report.Summary.AbsTotalVarianceSum }}</strong></span>
+    </div>
+</div>
+
+{{ if eq (len .Rows) 0 }}
+<div style="text-align:center; padding:2.5rem 1rem; color:var(--text-muted); border:1px dashed hsl(var(--border)); border-radius:0.5rem;">
+    No item cost anomalies found for the selected filters.
+</div>
+{{ else }}
+<div class="table-container report-table-container" style="max-height: 62vh; overflow: auto;">
+    <table>
+        <thead>
+            <tr>
+                <th class="num" style="width:48px;">Rank</th>
+                <th>Date</th>
+                <th>Status</th>
+                <th>Doc Type / No.</th>
+                <th>Customer</th>
+                <th>Supplier</th>
+                <th>Item</th>
+                <th>Ref PL</th>
+                <th>Anomaly Reason</th>
+                <th class="num">Qty</th>
+                <th>Sale UOM</th>
+                <th class="num">Sale Unit Cost</th>
+                <th>PL UOM</th>
+                <th class="num">PL Unit Cost</th>
+                <th class="num">Expected Cost</th>
+                <th class="num">Unit Variance</th>
+                <th class="num">Total Variance</th>
+                <th class="num">Var %</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{ range .Rows }}
+            <tr>
+                <td class="num"><strong>#{{ .Rank }}</strong></td>
+                <td style="white-space:nowrap;">{{ .DocDate.Format "2006-01-02" }}</td>
+                <td><span class="badge">{{ .DocStatus }}</span></td>
+                <td style="white-space:nowrap;"><strong>{{ .DocType }}</strong> {{ .DocNumber }}</td>
+                <td>{{ .CustomerName }}</td>
+                <td>{{ .Supplier }}</td>
+                <td>
+                    <strong>{{ .ItemCode }}</strong>
+                    <div style="font-size:0.7rem; color:var(--text-muted);">{{ .Description }}</div>
+                </td>
+                <td style="white-space:nowrap;">
+                    {{ if .RefPL }}
+                        <strong>{{ .RefPL }}</strong>
+                        {{ if .IsInferredPL }}<span class="badge" style="margin-left:0.25rem; font-size:0.65rem; background:hsl(var(--primary) / 0.1); color:hsl(var(--primary));">Inferred</span>{{ end }}
+                    {{ else }}
+                        <span style="color:var(--text-muted);">—</span>
+                    {{ end }}
+                </td>
+                <td>
+                    {{ if or (eq .AnomalyReason "Cost Mismatch") (eq .AnomalyReason "Cost Mismatch (Inferred PL)") }}
+                    <span class="badge" style="background:hsl(var(--destructive) / 0.12); color:hsl(var(--destructive)); border-color:hsl(var(--destructive) / 0.3);">{{ .AnomalyReason }}</span>
+                    {{ else }}
+                    <span class="badge" style="background:hsl(var(--warning, 38 92% 50%) / 0.14); color:hsl(32 95% 35%); border-color:hsl(38 92% 50% / 0.35);">{{ .AnomalyReason }}</span>
+                    {{ end }}
+                </td>
+                <td class="num">{{ printf "%.2f" .Qty }}</td>
+                <td>{{ .SaleUOM }}</td>
+                <td class="num">₱{{ money .SaleUnitCost }}</td>
+                <td>{{ if .PLUOM }}{{ .PLUOM }}{{ else }}—{{ end }}</td>
+                <td class="num">{{ if .PLUOM }}₱{{ money .PLRawUnitCost }}{{ else }}—{{ end }}</td>
+                <td class="num">{{ if .PLUOM }}₱{{ money .ExpectedUnitCost }}{{ else }}—{{ end }}</td>
+                <td class="num" style="font-weight:600; {{ if gt .UnitVariance 0.0 }}color:hsl(var(--destructive));{{ else if lt .UnitVariance 0.0 }}color:hsl(var(--primary));{{ end }}">
+                    {{ if .PLUOM }}₱{{ money .UnitVariance }}{{ else }}—{{ end }}
+                </td>
+                <td class="num" style="font-weight:700; {{ if gt .TotalVariance 0.0 }}color:hsl(var(--destructive));{{ else if lt .TotalVariance 0.0 }}color:hsl(var(--primary));{{ end }}">
+                    {{ if .PLUOM }}₱{{ money .TotalVariance }}{{ else }}—{{ end }}
+                </td>
+                <td class="num">{{ if .PLUOM }}{{ printf "%.2f" .VariancePct }}%{{ else }}—{{ end }}</td>
+            </tr>
+            {{ end }}
+        </tbody>
+    </table>
+</div>
+{{ end }}
+{{ end }}

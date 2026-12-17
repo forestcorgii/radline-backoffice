@@ -1,0 +1,11 @@
+{{ define "report_active_filters.html" }}
+<div class="report-active-filters-bar"
+    style="display:flex; flex-wrap:wrap; align-items:center; gap:0.4rem; padding:0.5rem 0.75rem; margin-bottom:0.75rem; background:hsl(var(--muted) / 0.45); border:1px solid hsl(var(--border)); border-radius:0.5rem; font-size:0.75rem;">
+    <span style="font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.04em; margin-right:0.25rem;">Applied Filters:</span>
+    {{ range .ActiveFilters }}
+    <span class="badge" style="background:hsl(var(--background)); border:1px solid hsl(var(--border)); color:var(--text-main); font-weight:500; padding:0.2rem 0.5rem;">
+        <strong style="color:var(--text-muted); font-weight:600;">{{ .Label }}:</strong> {{ .Value }}
+    </span>
+    {{ end }}
+</div>
+{{ end }}

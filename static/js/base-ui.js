@@ -1643,3 +1643,191 @@ window.formatMoney = function (val) {
     const n = Number(val) || 0;
     return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
+
+window.exportReport = function (exportBaseUrl, format, formId) {
+    const form = document.getElementById(formId || 'report-filter-form');
+    const params = new URLSearchParams();
+    if (form) {
+        const fd = new FormData(form);
+        for (const [k, v] of fd.entries()) {
+            const val = String(v || '').trim();
+            if (val !== '') {
+                params.append(k, val);
+            }
+        }
+    }
+    params.set('format', format);
+    window.location.href = exportBaseUrl + '?' + params.toString();
+};
+
+window.applyReportDatePreset = function (selectEl) {
+    if (!selectEl) return;
+    const preset = selectEl.value;
+    const form = selectEl.closest('form');
+    if (!form) return;
+    const startInput = form.querySelector('input[name="start_date"]');
+    const endInput = form.querySelector('input[name="end_date"]');
+    if (!startInput || !endInput) return;
+
+    const fmt = (d) => {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+    };
+
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    if (preset === 'all') {
+        startInput.value = '';
+        endInput.value = '';
+    } else if (preset === 'today') {
+        startInput.value = fmt(today);
+        endInput.value = fmt(today);
+    } else if (preset === 'this_week') {
+        const day = today.getDay() || 7;
+        const start = new Date(today);
+        start.setDate(today.getDate() - (day - 1));
+        startInput.value = fmt(start);
+        endInput.value = fmt(today);
+    } else if (preset === 'this_month') {
+        startInput.value = fmt(new Date(today.getFullYear(), today.getMonth(), 1));
+        endInput.value = fmt(today);
+    } else if (preset === 'last_month') {
+        const firstThis = new Date(today.getFullYear(), today.getMonth(), 1);
+        const lastPrev = new Date(firstThis.getTime() - 86400000);
+        const firstPrev = new Date(lastPrev.getFullYear(), lastPrev.getMonth(), 1);
+        startInput.value = fmt(firstPrev);
+        endInput.value = fmt(lastPrev);
+    } else if (preset === 'this_quarter') {
+        const qMonth = Math.floor(today.getMonth() / 3) * 3;
+        startInput.value = fmt(new Date(today.getFullYear(), qMonth, 1));
+        endInput.value = fmt(today);
+    } else if (preset === 'this_year') {
+        startInput.value = fmt(new Date(today.getFullYear(), 0, 1));
+        endInput.value = fmt(today);
+    }
+};
+
+window.resetReportFilters = function (formId, reportPath) {
+    const form = document.getElementById(formId || 'report-filter-form');
+    if (form) {
+        form.reset();
+        form.querySelectorAll('input[type="text"], input[type="date"]').forEach(inp => { inp.value = ''; });
+        form.querySelectorAll('input[type="checkbox"][name="doc_type"]').forEach(cb => { cb.checked = false; });
+        const dtLabel = document.getElementById('report-doc-type-label');
+        if (dtLabel) dtLabel.textContent = 'All Doc Types';
+        const hasAnomalyType = !!form.querySelector('select[name="anomaly_type"]');
+        form.querySelectorAll('select').forEach(sel => {
+            if (sel.name === 'doc_status') sel.value = 'active_posted';
+            else if (sel.name === 'anomaly_type') sel.value = 'mismatch_and_missing_pl';
+            else if (sel.name === 'group_by') sel.value = 'month';
+            else if (sel.name === 'sort') sel.value = hasAnomalyType ? 'variance_total_desc' : 'date_desc';
+            else if (sel.name === 'limit') sel.value = '100';
+            else sel.value = 'all';
+        });
+    }
+    window.updateMobileFilterBadges();
+    if (window.htmx) {
+        htmx.ajax('GET', reportPath, { target: '#report-results', source: form });
+    }
+};
+
+window.toggleReportDocTypeMenu = function (event) {
+    if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+    }
+    const menu = document.getElementById('report-doc-type-menu');
+    const btn = document.getElementById('report-doc-type-btn');
+    if (!menu) return;
+    const isOpen = menu.classList.toggle('show');
+    if (btn) btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+};
+
+window.updateReportDocTypeLabel = function (el) {
+    const form = el ? el.closest('form') : document.getElementById('report-filter-form');
+    const label = document.getElementById('report-doc-type-label');
+    if (!form || !label) return;
+    const checked = Array.from(form.querySelectorAll('input[type="checkbox"][name="doc_type"]:checked')).map(cb => cb.value);
+    label.textContent = checked.length > 0 ? checked.join(', ') : 'All Doc Types';
+};
+
+document.addEventListener('click', function (e) {
+    const container = document.getElementById('report-doc-type-dropdown');
+    const menu = document.getElementById('report-doc-type-menu');
+    const btn = document.getElementById('report-doc-type-btn');
+    if (container && menu && menu.classList.contains('show') && !container.contains(e.target)) {
+        menu.classList.remove('show');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+});
+
+window.initReportTableScrollbars = function () {
+    const containers = document.querySelectorAll('#report-results .report-table-container');
+    containers.forEach(tc => {
+        const isPrimaryTable = tc.parentElement && tc.parentElement.id === 'report-results';
+        if (isPrimaryTable) {
+            const rect = tc.getBoundingClientRect();
+            if (rect.top > 0 && window.innerHeight > 0) {
+                const available = Math.max(260, Math.floor(window.innerHeight - rect.top - 24));
+                tc.style.maxHeight = available + 'px';
+            }
+        }
+
+        const prev = tc.previousElementSibling;
+        const hasOverflow = tc.scrollWidth > tc.clientWidth + 2;
+        if (!hasOverflow) {
+            if (prev && prev.classList.contains('report-hscroll-top')) {
+                prev.remove();
+            }
+            return;
+        }
+
+        let topBar = (prev && prev.classList.contains('report-hscroll-top')) ? prev : null;
+        if (!topBar) {
+            topBar = document.createElement('div');
+            topBar.className = 'report-hscroll-top';
+            topBar.setAttribute('aria-hidden', 'true');
+            const spacer = document.createElement('div');
+            spacer.className = 'report-hscroll-top-spacer';
+            topBar.appendChild(spacer);
+            tc.parentNode.insertBefore(topBar, tc);
+
+            let syncingTop = false;
+            let syncingBottom = false;
+            topBar.addEventListener('scroll', function () {
+                if (syncingBottom) return;
+                syncingTop = true;
+                tc.scrollLeft = topBar.scrollLeft;
+                requestAnimationFrame(() => { syncingTop = false; });
+            });
+            tc.addEventListener('scroll', function () {
+                if (syncingTop) return;
+                syncingBottom = true;
+                topBar.scrollLeft = tc.scrollLeft;
+                requestAnimationFrame(() => { syncingBottom = false; });
+            });
+        }
+        const spacer = topBar.firstElementChild;
+        if (spacer) {
+            spacer.style.width = tc.scrollWidth + 'px';
+        }
+        topBar.scrollLeft = tc.scrollLeft;
+    });
+};
+
+document.addEventListener('DOMContentLoaded', window.initReportTableScrollbars);
+document.body.addEventListener('htmx:afterSettle', window.initReportTableScrollbars);
+window.addEventListener('resize', window.initReportTableScrollbars);
+
+window.toggleReportReceiptRows = function (btn, groupKey) {
+    const rows = document.querySelectorAll('.report-receipt-child-' + groupKey);
+    const expanded = btn.getAttribute('aria-expanded') === 'true';
+    rows.forEach(r => {
+        r.style.display = expanded ? 'none' : 'table-row';
+    });
+    btn.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+    btn.textContent = expanded ? '+' : '−';
+};

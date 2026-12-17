@@ -1,0 +1,164 @@
+{{ define "report_sales_overview_results.html" }}
+{{ template "report_active_filters.html" . }}
+
+<div class="listview-summary-bar" style="margin-bottom: 1rem;">
+    <div class="listview-summary-count">
+        <span><strong>{{ .Report.Summary.ReceiptCount }}</strong> receipts &middot; <strong>{{ .Report.Summary.LineCount }}</strong> line items &middot; <strong>{{ printf "%.2f" .Report.Summary.TotalQty }}</strong> total qty</span>
+    </div>
+    <div class="listview-summary-metrics">
+        <span class="summary-pill">Total Sales: <strong>₱{{ money .Report.Summary.TotalSales }}</strong></span>
+        <span class="summary-pill">Total Cost: <strong>₱{{ money .Report.Summary.TotalCost }}</strong></span>
+        <span class="summary-pill">Deductions: <strong>₱{{ money .Report.Summary.TotalDeductions }}</strong></span>
+        <span class="summary-pill summary-pill-primary">Total Remit: <strong>₱{{ money .Report.Summary.TotalRemit }}</strong></span>
+        <span class="summary-pill summary-pill-success">Net Profit: <strong>₱{{ money .Report.Summary.TotalProfit }}</strong> ({{ printf "%.2f" .Report.Summary.ProfitMargin }}%)</span>
+    </div>
+</div>
+
+{{ if eq .Report.Summary.LineCount 0 }}
+<div style="text-align:center; padding:2.5rem 1rem; color:var(--text-muted); border:1px dashed hsl(var(--border)); border-radius:0.5rem;">
+    No sales records match the selected filters.
+</div>
+{{ else }}
+
+<div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap:1rem; margin-bottom:1rem;">
+    <!-- Breakdown by Period -->
+    <div class="card" style="padding:0.875rem; min-width:0;">
+        <h4 style="font-size:0.875rem; font-weight:700; margin:0 0 0.625rem 0;">Breakdown by Period ({{ if eq .Report.GroupBy "day" }}Daily{{ else }}Monthly{{ end }})</h4>
+        <div class="table-container report-table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Period</th>
+                        <th class="num">Receipts</th>
+                        <th class="num">Lines</th>
+                        <th class="num">Sales</th>
+                        <th class="num">Remit</th>
+                        <th class="num">Profit</th>
+                        <th class="num">Margin</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{ range .Report.ByPeriod }}
+                    <tr>
+                        <td><strong>{{ .Period }}</strong></td>
+                        <td class="num">{{ .ReceiptCount }}</td>
+                        <td class="num">{{ .LineCount }}</td>
+                        <td class="num">₱{{ money .TotalSales }}</td>
+                        <td class="num">₱{{ money .TotalRemit }}</td>
+                        <td class="num">₱{{ money .TotalProfit }}</td>
+                        <td class="num">{{ printf "%.2f" .ProfitMargin }}%</td>
+                    </tr>
+                    {{ end }}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Breakdown by Supplier & Doc Type -->
+    <div class="card" style="padding:0.875rem; min-width:0;">
+        <h4 style="font-size:0.875rem; font-weight:700; margin:0 0 0.625rem 0;">Breakdown by Supplier &amp; Doc Type</h4>
+        <div class="table-container report-table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Supplier</th>
+                        <th>Doc Type</th>
+                        <th class="num">Receipts</th>
+                        <th class="num">Lines</th>
+                        <th class="num">Sales</th>
+                        <th class="num">Remit</th>
+                        <th class="num">Profit</th>
+                        <th class="num">Margin</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{ range .Report.BySupplierDocType }}
+                    <tr>
+                        <td><strong>{{ .Supplier }}</strong></td>
+                        <td><span class="badge">{{ .DocType }}</span></td>
+                        <td class="num">{{ .ReceiptCount }}</td>
+                        <td class="num">{{ .LineCount }}</td>
+                        <td class="num">₱{{ money .TotalSales }}</td>
+                        <td class="num">₱{{ money .TotalRemit }}</td>
+                        <td class="num">₱{{ money .TotalProfit }}</td>
+                        <td class="num">{{ printf "%.2f" .ProfitMargin }}%</td>
+                    </tr>
+                    {{ end }}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap:1rem;">
+    <!-- Top Customers -->
+    <div class="card" style="padding:0.875rem; min-width:0;">
+        <h4 style="font-size:0.875rem; font-weight:700; margin:0 0 0.625rem 0;">Customer Breakdown</h4>
+        <div class="table-container report-table-container" style="max-height:360px; overflow:auto;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Customer Name</th>
+                        <th class="num">Receipts</th>
+                        <th class="num">Lines</th>
+                        <th class="num">Sales</th>
+                        <th class="num">Remit</th>
+                        <th class="num">Profit</th>
+                        <th class="num">Margin</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{ range .Report.TopCustomers }}
+                    <tr>
+                        <td><strong>{{ .CustomerName }}</strong></td>
+                        <td class="num">{{ .ReceiptCount }}</td>
+                        <td class="num">{{ .LineCount }}</td>
+                        <td class="num">₱{{ money .TotalSales }}</td>
+                        <td class="num">₱{{ money .TotalRemit }}</td>
+                        <td class="num">₱{{ money .TotalProfit }}</td>
+                        <td class="num">{{ printf "%.2f" .ProfitMargin }}%</td>
+                    </tr>
+                    {{ end }}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Top Items -->
+    <div class="card" style="padding:0.875rem; min-width:0;">
+        <h4 style="font-size:0.875rem; font-weight:700; margin:0 0 0.625rem 0;">Item Breakdown</h4>
+        <div class="table-container report-table-container" style="max-height:360px; overflow:auto;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Item</th>
+                        <th class="num">Lines</th>
+                        <th class="num">Qty</th>
+                        <th class="num">Sales</th>
+                        <th class="num">Cost</th>
+                        <th class="num">Profit</th>
+                        <th class="num">Margin</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{ range .Report.TopItems }}
+                    <tr>
+                        <td>
+                            <strong>{{ .ItemCode }}</strong>
+                            <div style="font-size:0.7rem; color:var(--text-muted);">{{ .Description }}</div>
+                        </td>
+                        <td class="num">{{ .LineCount }}</td>
+                        <td class="num">{{ printf "%.2f" .TotalQty }}</td>
+                        <td class="num">₱{{ money .TotalSales }}</td>
+                        <td class="num">₱{{ money .TotalCost }}</td>
+                        <td class="num">₱{{ money .TotalProfit }}</td>
+                        <td class="num">{{ printf "%.2f" .ProfitMargin }}%</td>
+                    </tr>
+                    {{ end }}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{{ end }}
+{{ end }}
