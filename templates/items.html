@@ -169,6 +169,17 @@
     </div>
 </div>
 
+<!-- ===== Edit Item Modal ===== -->
+<div id="edit-item-modal"
+    style="display:none; position:fixed; inset:0; z-index:100000; align-items:center; justify-content:center; padding:1rem;">
+    <div style="position:absolute; inset:0; background:rgba(15, 23, 42, 0.45); backdrop-filter:blur(4px);"
+        onclick="closeEditItemModal()"></div>
+    <div class="alert-dialog-content"
+        style="position:relative; z-index:1; width:100%; max-width:860px; max-height:90vh; overflow-y:auto; margin:0; padding:1.25rem 1.5rem;">
+        <div id="edit-item-modal-body"></div>
+    </div>
+</div>
+
 <!-- Non-collapsible Items List Card occupying the full width -->
 <div class="card" id="items-card">
     <div
@@ -215,6 +226,10 @@
                         <label class="customize-checkbox-item">
                             <input type="checkbox" data-target-col="default_uom" onchange="onItemsViewSettingChange()">
                             <span>Default UOM</span>
+                        </label>
+                        <label class="customize-checkbox-item">
+                            <input type="checkbox" data-target-col="edited_by" onchange="onItemsViewSettingChange()">
+                            <span>Edited By</span>
                         </label>
                     </div>
 
@@ -317,6 +332,7 @@
                                 <div class="th" data-col="brand">Brand</div>
                                 <div class="th" data-col="category">Category</div>
                                 <div class="th" data-col="default_uom">Default UOM</div>
+                                <div class="th" data-col="edited_by">Edited By</div>
                                 <div class="th" data-col="actions">Actions</div>
                             </div>
                         </div>
@@ -338,6 +354,7 @@
                 brand: true,
                 category: true,
                 default_uom: true,
+                edited_by: true,
                 actions: true
             },
             filters: {
@@ -355,6 +372,7 @@
             brand: 120,
             category: 120,
             default_uom: 100,
+            edited_by: 110,
             actions: 90
         };
 
@@ -911,6 +929,62 @@
         if (catHidden) catHidden.value = '0';
         addItemCodeManual = false;
         addItemDescManual = false;
+    });
+
+    window.openEditItemModal = function () {
+        const modal = document.getElementById('edit-item-modal');
+        if (modal) {
+            modal.style.display = 'flex';
+            setTimeout(() => {
+                const descInput = document.getElementById('edit-item-description');
+                if (descInput) descInput.focus();
+            }, 40);
+        }
+    };
+
+    window.closeEditItemModal = function () {
+        const modal = document.getElementById('edit-item-modal');
+        if (modal) modal.style.display = 'none';
+    };
+
+    window.filterItemHistory = function (eventKey, btnEl) {
+        const bar = document.getElementById('item-history-filter-bar');
+        if (bar) {
+            bar.querySelectorAll('.item-history-tab').forEach(btn => {
+                btn.classList.remove('active');
+                btn.classList.add('btn-secondary');
+            });
+        }
+        if (btnEl) {
+            btnEl.classList.add('active');
+            btnEl.classList.remove('btn-secondary');
+        }
+
+        const rows = document.querySelectorAll('#item-history-table .item-history-row');
+        let visibleCount = 0;
+        rows.forEach(row => {
+            const match = eventKey === 'all' || row.getAttribute('data-event-key') === eventKey;
+            row.style.display = match ? '' : 'none';
+            if (match) visibleCount++;
+        });
+
+        const emptyEl = document.getElementById('item-history-empty-filter');
+        if (emptyEl) {
+            emptyEl.style.display = visibleCount === 0 ? 'block' : 'none';
+        }
+    };
+
+    document.body.addEventListener('close-edit-item-modal', function () {
+        window.closeEditItemModal();
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            const modal = document.getElementById('edit-item-modal');
+            if (modal && modal.style.display === 'flex') {
+                window.closeEditItemModal();
+            }
+        }
     });
 </script>
 {{ end }}

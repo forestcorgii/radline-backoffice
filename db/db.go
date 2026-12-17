@@ -399,6 +399,26 @@ func runSQLiteMigrations() error {
 		}
 	}
 
+	// items audit migrations
+	itemAuditCols := []struct {
+		name string
+		ddl  string
+	}{
+		{"edited_by", "ALTER TABLE items ADD COLUMN edited_by TEXT DEFAULT '';"},
+		{"edited_at", "ALTER TABLE items ADD COLUMN edited_at DATETIME;"},
+	}
+	for _, c := range itemAuditCols {
+		has, err := sqliteHasColumn(tx, "items", c.name)
+		if err != nil {
+			return err
+		}
+		if !has {
+			if _, err := tx.Exec(c.ddl); err != nil {
+				return err
+			}
+		}
+	}
+
 	// Safe deduplication + unique index for uom_settings(item_id, muom)
 	if _, err := tx.Exec("DELETE FROM uom_settings WHERE id NOT IN (SELECT MIN(id) FROM uom_settings GROUP BY item_id, muom);"); err != nil {
 		return err
@@ -458,6 +478,8 @@ func runPostgresMigrations() error {
 		"ALTER TABLE receiving_logs ADD COLUMN IF NOT EXISTS selling_price DOUBLE PRECISION;",
 		"ALTER TABLE inventory_adjustments ADD COLUMN IF NOT EXISTS adjustment_id INTEGER REFERENCES stock_adjustments(id) ON DELETE CASCADE;",
 		"ALTER TABLE reminders ADD COLUMN IF NOT EXISTS assigned_to_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL;",
+		"ALTER TABLE items ADD COLUMN IF NOT EXISTS edited_by TEXT DEFAULT '';",
+		"ALTER TABLE items ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;",
 		"CREATE TABLE IF NOT EXISTS purchase_orders (id SERIAL PRIMARY KEY, po_no TEXT NOT NULL UNIQUE, date TIMESTAMPTZ NOT NULL, due_date TIMESTAMPTZ, vendor_name TEXT NOT NULL, vendor_tin TEXT DEFAULT '', vendor_address TEXT DEFAULT '', vendor_contact TEXT DEFAULT '', ship_to TEXT DEFAULT '', payment_terms TEXT DEFAULT '', shipping_method TEXT DEFAULT '', prepared_by TEXT DEFAULT '', freight DOUBLE PRECISION NOT NULL DEFAULT 0.0, apply_vat BOOLEAN NOT NULL DEFAULT FALSE, vat_amt DOUBLE PRECISION NOT NULL DEFAULT 0.0, subtotal DOUBLE PRECISION NOT NULL DEFAULT 0.0, grand_total DOUBLE PRECISION NOT NULL DEFAULT 0.0, notes TEXT DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP);",
 		"CREATE TABLE IF NOT EXISTS purchase_order_items (id SERIAL PRIMARY KEY, po_id INTEGER NOT NULL REFERENCES purchase_orders(id) ON DELETE CASCADE, item_code TEXT DEFAULT '', description TEXT NOT NULL, uom TEXT DEFAULT '', qty DOUBLE PRECISION NOT NULL DEFAULT 0.0, unit_cost DOUBLE PRECISION NOT NULL DEFAULT 0.0, total_amount DOUBLE PRECISION NOT NULL DEFAULT 0.0);",
 		`DO $$
@@ -520,6 +542,8 @@ func createSchemaSQLite() error {
 		category_id INTEGER,
 		variation TEXT,
 		remarks TEXT,
+		edited_by TEXT DEFAULT '',
+		edited_at DATETIME,
 		FOREIGN KEY(brand_id) REFERENCES brands(id),
 		FOREIGN KEY(category_id) REFERENCES categories(id)
 	);
@@ -793,7 +817,9 @@ func createSchemaPostgres() error {
 		brand_id INTEGER REFERENCES brands(id),
 		category_id INTEGER REFERENCES categories(id),
 		variation TEXT,
-		remarks TEXT
+		remarks TEXT,
+		edited_by TEXT DEFAULT '',
+		edited_at TIMESTAMPTZ
 	);
 
 	CREATE TABLE IF NOT EXISTS uom_settings (

@@ -186,6 +186,7 @@ func main() {
 	mux.HandleFunc("GET /sales/new-row", app.RequirePermission(domain.PermSalesCreate, app.NewSaleRowHandler))
 	mux.HandleFunc("DELETE /sales/delete/{id}", app.RequirePermission(domain.PermSalesDelete, app.DeleteSalesHandler))
 	mux.HandleFunc("GET /sales/item-row-details", app.RequirePermission(domain.PermSalesView, app.SaleItemRowDetailsHandler))
+	mux.HandleFunc("GET /sales/item-defaults", app.RequirePermission(domain.PermSalesView, app.SaleItemDefaultsJSONHandler))
 
 	// Settings CRUD
 	mux.HandleFunc("GET /settings", app.RequirePermission(domain.PermSettingsView, app.SettingsHandler))
@@ -233,10 +234,12 @@ func main() {
 	mux.HandleFunc("GET /tools/receipt-scanner", app.RequirePermission(domain.PermToolsScanner, app.ReceiptScannerHandler))
 	mux.HandleFunc("POST /tools/receipt-scanner/parse", app.RequirePermission(domain.PermToolsScanner, app.ReceiptScannerParseHandler))
 
-	// Forms Routing (Quotation & Purchase Order)
+	// Forms Routing (Quotation, Purchase Order & Sales Receipt)
 	mux.HandleFunc("GET /forms/quotation", app.RequirePermission(domain.PermSalesView, app.QuotationFormHandler))
 	mux.HandleFunc("GET /forms/purchase-order", app.RequirePermission(domain.PermInventoryView, app.PurchaseOrderFormHandler))
 	mux.HandleFunc("POST /forms/purchase-order/save", app.RequirePermission(domain.PermInventoryReceive, app.SavePurchaseOrderHandler))
+	mux.HandleFunc("GET /forms/sales-receipt", app.RequirePermission(domain.PermSalesView, app.SalesReceiptFormHandler))
+	mux.HandleFunc("POST /forms/sales-receipt/save", app.RequirePermission(domain.PermSalesCreate, app.SaveSalesReceiptHandler))
 
 	// Wrap entire router with AuthMiddleware and CrossOriginProtection (CSRF)
 	csrf := http.NewCrossOriginProtection()
@@ -294,7 +297,7 @@ func parseTemplates() map[string]*template.Template {
 		"import.html", "settings.html", "settings_new.html", "uom_settings_new.html",
 		"receipt_scanner.html", "roles.html", "users.html", "activity_logs.html", "system_settings.html",
 		"goals.html", "reminders.html",
-		"form_quotation.html", "form_purchase_order.html",
+		"form_quotation.html", "form_purchase_order.html", "form_sales_receipt.html",
 	}
 
 	for _, page := range pages {
@@ -307,7 +310,7 @@ func parseTemplates() map[string]*template.Template {
 		} else if page == "categories.html" {
 			files = append(files, "templates/category_row.html", "templates/category_rows.html", "templates/category_edit_row.html", "templates/categories_results.html")
 		} else if page == "items.html" {
-			files = append(files, "templates/item_row.html", "templates/item_rows.html", "templates/item_edit_row.html", "templates/brand_select.html", "templates/category_select.html", "templates/uom_select.html", "templates/items_results.html")
+			files = append(files, "templates/item_row.html", "templates/item_rows.html", "templates/brand_select.html", "templates/category_select.html", "templates/uom_select.html", "templates/items_results.html")
 		} else if page == "customers.html" {
 			files = append(files, "templates/customer_row.html", "templates/customer_rows.html", "templates/customer_edit_row.html", "templates/customers_results.html")
 		} else if page == "uom_settings.html" {
@@ -355,7 +358,7 @@ func parseTemplates() map[string]*template.Template {
 	fragments := []string{
 		"brand_row.html", "brand_rows.html", "brand_edit_row.html",
 		"category_row.html", "category_rows.html", "category_edit_row.html",
-		"item_row.html", "item_rows.html", "item_edit_row.html",
+		"item_row.html", "item_rows.html", "item_edit_modal.html",
 		"customer_row.html", "customer_rows.html", "customer_edit_row.html", "customers_results.html",
 		"receiving_rows.html", "adjustment_rows.html", "sales_rows.html", "inventory_stock_rows.html",
 		"brand_select.html", "category_select.html", "item_select.html",

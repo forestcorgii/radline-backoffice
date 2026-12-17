@@ -44,3 +44,44 @@ func TestNewItem(t *testing.T) {
 		})
 	}
 }
+
+func TestSummarizeItemChanges(t *testing.T) {
+	base := domain.Item{
+		ID:          1,
+		Code:        "ITM-1",
+		Description: "Bolt",
+		DefaultUOM:  "PCS",
+		Model:       "M10",
+		BrandID:     2,
+		CategoryID:  3,
+		Variation:   "Steel",
+		Remarks:     "Standard",
+	}
+
+	t.Run("no changes", func(t *testing.T) {
+		got := domain.SummarizeItemChanges(base, base)
+		if got != "Updated item details" {
+			t.Errorf("got %q, want %q", got, "Updated item details")
+		}
+	})
+
+	t.Run("single field change", func(t *testing.T) {
+		updated := base
+		updated.Description = "Hex Bolt"
+		got := domain.SummarizeItemChanges(base, updated)
+		if got != "Updated description" {
+			t.Errorf("got %q, want %q", got, "Updated description")
+		}
+	})
+
+	t.Run("multiple field changes", func(t *testing.T) {
+		updated := base
+		updated.Model = "M12"
+		updated.BrandID = 5
+		updated.Remarks = "Zinc plated"
+		got := domain.SummarizeItemChanges(base, updated)
+		if got != "Updated model, brand, remarks" {
+			t.Errorf("got %q, want %q", got, "Updated model, brand, remarks")
+		}
+	})
+}

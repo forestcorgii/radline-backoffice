@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -358,22 +359,29 @@ func (app *App) AddSalesHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	sale.SetCustomerDetails(tinNo, address)
 
+	if statusCode, err := app.persistSale(r, sale); err != nil {
+		setToastTrigger(w, "error", err.Error())
+		http.Error(w, err.Error(), statusCode)
+		return
+	}
+
+	setToastTrigger(w, "success", "Sales logged successfully!", "sales-added")
+	w.WriteHeader(http.StatusOK)
+}
+
+// persistSale validates stock availability and inserts all line items of a Sale inside a DB transaction.
+func (app *App) persistSale(r *http.Request, sale domain.Sale) (int, error) {
 	tx, err := db.DB.Beginx()
 	if err != nil {
-		setToastTrigger(w, "error", "Database transaction failed.")
-		http.Error(w, "Database transaction failed", http.StatusInternalServerError)
-		return
+		return http.StatusInternalServerError, fmt.Errorf("Database transaction failed.")
 	}
 	defer tx.Rollback()
 
 	details := sale.ToSalesDetails()
 	if len(details) > 0 {
-		// Check stock availability inside transaction before inserting
 		for _, sd := range details {
 			if err := checkStockAvailableTx(tx, sd.ItemID, sd.UOM, sd.Qty, 0); err != nil {
-				setToastTrigger(w, "error", err.Error())
-				http.Error(w, err.Error(), http.StatusBadRequest)
-				return
+				return http.StatusBadRequest, err
 			}
 		}
 
@@ -382,32 +390,24 @@ func (app *App) AddSalesHandler(w http.ResponseWriter, r *http.Request) {
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`)
 		if err != nil {
-			setToastTrigger(w, "error", "Failed to prepare sale detail statement.")
-			http.Error(w, "Failed to prepare sale detail statement", http.StatusInternalServerError)
-			return
+			return http.StatusInternalServerError, fmt.Errorf("Failed to prepare sale detail statement.")
 		}
 		defer stmt.Close()
 
 		for _, sd := range details {
 			_, err = stmt.Exec(sd.DocType, sd.DocStatus, sd.DocDate, sd.DocNumber, sd.CustomerName, sd.TINNo, sd.Address, sd.Supplier, sd.ItemID, sd.Qty, sd.UOM, sd.Price, sd.TotalSales, sd.Cost, sd.TotalCost, sd.Patong, sd.POSCharge, sd.WT2307, sd.TotalRemit, sd.Profit, sd.ProfitMargin, sd.Remarks, sd.RefPL)
 			if err != nil {
-				setToastTrigger(w, "error", "Failed to save sale detail.")
-				http.Error(w, "Failed to save sale detail", http.StatusInternalServerError)
-				return
+				return http.StatusInternalServerError, fmt.Errorf("Failed to save sale detail.")
 			}
 		}
 	}
 
-	err = tx.Commit()
-	if err != nil {
-		setToastTrigger(w, "error", "Failed to commit sale transaction.")
-		http.Error(w, "Failed to commit sale transaction", http.StatusInternalServerError)
-		return
+	if err := tx.Commit(); err != nil {
+		return http.StatusInternalServerError, fmt.Errorf("Failed to commit sale transaction.")
 	}
 
-	app.LogActivity(r, "CREATE_SALE", "Sale", docNumber, "Logged "+docType+" #"+docNumber+" ("+customerName+") with "+strconv.Itoa(len(saleItems))+" items")
-	setToastTrigger(w, "success", "Sales logged successfully!", "sales-added")
-	w.WriteHeader(http.StatusOK)
+	app.LogActivity(r, "CREATE_SALE", "Sale", sale.DocNumber, "Logged "+sale.DocType+" #"+sale.DocNumber+" ("+sale.CustomerName+") with "+strconv.Itoa(len(sale.Items))+" items")
+	return http.StatusOK, nil
 }
 
 // NewSalesPageHandler redirects to sales list page
@@ -452,6 +452,155 @@ func (app *App) DeleteSalesHandler(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
+// lookupSaleItemDefaults resolves an item's default UOM, FIFO cost/selling price/ref_pl, and valid UOMs.
+func lookupSaleItemDefaults(itemID int, supplier string) (defaultUOM string, lastCost, lastPrice float64, lastPLNo string, uoms []models.Uom) {
+	if itemID <= 0 {
+		return "", 0, 0, "", nil
+	}
+
+	_ = db.DB.Get(&defaultUOM, "SELECT default_uom FROM items WHERE id = ?", itemID)
+
+	type recBatchRow struct {
+		ID           int       `db:"id"`
+		Date         time.Time `db:"date"`
+		Qty          float64   `db:"qty"`
+		Cost         float64   `db:"cost"`
+		SellingPrice float64   `db:"selling_price"`
+		PLNo         string    `db:"pl_no"`
+		Factor       float64   `db:"factor"`
+	}
+	var recRows []recBatchRow
+	var recErr error
+	if supplier != "" {
+		recErr = db.DB.Select(&recRows, `
+			SELECT r.id, r.date, r.qty, COALESCE(r.cost, 0.0) AS cost, COALESCE(r.selling_price, 0.0) AS selling_price,
+			       COALESCE(r.pl_no, '') AS pl_no, COALESCE(u.conversion_factor, 1.0) AS factor
+			FROM receiving_logs r
+			LEFT JOIN uom_settings u ON u.item_id = r.item_id AND LOWER(u.muom) = LOWER(r.uom)
+			WHERE r.item_id = ? AND LOWER(r.supplier) = LOWER(?)
+			ORDER BY r.date ASC, r.id ASC
+		`, itemID, supplier)
+	} else {
+		recErr = db.DB.Select(&recRows, `
+			SELECT r.id, r.date, r.qty, COALESCE(r.cost, 0.0) AS cost, COALESCE(r.selling_price, 0.0) AS selling_price,
+			       COALESCE(r.pl_no, '') AS pl_no, COALESCE(u.conversion_factor, 1.0) AS factor
+			FROM receiving_logs r
+			LEFT JOIN uom_settings u ON u.item_id = r.item_id AND LOWER(u.muom) = LOWER(r.uom)
+			WHERE r.item_id = ?
+			ORDER BY r.date ASC, r.id ASC
+		`, itemID)
+	}
+
+	if recErr == nil && len(recRows) > 0 {
+		var totalSold float64
+		if supplier != "" {
+			_ = db.DB.Get(&totalSold, `
+				SELECT COALESCE(SUM(s.qty * COALESCE(u.conversion_factor, 1.0)), 0.0)
+				FROM sales_details s
+				LEFT JOIN uom_settings u ON u.item_id = s.item_id AND LOWER(u.muom) = LOWER(s.uom)
+				WHERE s.item_id = ? AND s.doc_status IN ('Posted', 'POSTED') AND LOWER(s.supplier) = LOWER(?)
+			`, itemID, supplier)
+		} else {
+			_ = db.DB.Get(&totalSold, `
+				SELECT COALESCE(SUM(s.qty * COALESCE(u.conversion_factor, 1.0)), 0.0)
+				FROM sales_details s
+				LEFT JOIN uom_settings u ON u.item_id = s.item_id AND LOWER(u.muom) = LOWER(s.uom)
+				WHERE s.item_id = ? AND s.doc_status IN ('Posted', 'POSTED')
+			`, itemID)
+		}
+
+		var totalAdjusted, negAdjusted float64
+		if supplier == "" {
+			_ = db.DB.Get(&totalAdjusted, `
+				SELECT COALESCE(SUM(a.adjustment_qty * COALESCE(u.conversion_factor, 1.0)), 0.0)
+				FROM inventory_adjustments a
+				LEFT JOIN uom_settings u ON u.item_id = a.item_id AND LOWER(u.muom) = LOWER(a.uom)
+				WHERE a.item_id = ?
+			`, itemID)
+			_ = db.DB.Get(&negAdjusted, `
+				SELECT COALESCE(SUM(-a.adjustment_qty * COALESCE(u.conversion_factor, 1.0)), 0.0)
+				FROM inventory_adjustments a
+				LEFT JOIN uom_settings u ON u.item_id = a.item_id AND LOWER(u.muom) = LOWER(a.uom)
+				WHERE a.item_id = ? AND a.adjustment_qty < 0
+			`, itemID)
+		}
+
+		totalReceived := 0.0
+		for _, rl := range recRows {
+			f := rl.Factor
+			if f <= 0 {
+				f = 1.0
+			}
+			totalReceived += rl.Qty * f
+		}
+
+		onHand := totalReceived - totalSold + totalAdjusted
+		found := false
+		if onHand > 1e-9 {
+			totalConsumed := totalSold + negAdjusted
+			cumReceived := 0.0
+			for _, rl := range recRows {
+				f := rl.Factor
+				if f <= 0 {
+					f = 1.0
+				}
+				cumReceived += rl.Qty * f
+				if cumReceived > totalConsumed+1e-9 {
+					lastCost = domain.Round2(rl.Cost / f)
+					lastPrice = domain.Round2(rl.SellingPrice / f)
+					lastPLNo = rl.PLNo
+					found = true
+					break
+				}
+			}
+		}
+
+		if !found {
+			lastRec := recRows[len(recRows)-1]
+			f := lastRec.Factor
+			if f <= 0 {
+				f = 1.0
+			}
+			lastCost = domain.Round2(lastRec.Cost / f)
+			lastPrice = domain.Round2(lastRec.SellingPrice / f)
+			lastPLNo = lastRec.PLNo
+		}
+	}
+
+	_ = db.DB.Select(&uoms, `
+		SELECT u.code FROM (
+			SELECT default_uom AS code FROM items WHERE id = ?
+			UNION
+			SELECT muom AS code FROM uom_settings WHERE item_id = ?
+		) AS u WHERE u.code != '' AND u.code IS NOT NULL
+		ORDER BY u.code ASC
+	`, itemID, itemID)
+
+	return defaultUOM, lastCost, lastPrice, lastPLNo, uoms
+}
+
+// SaleItemDefaultsJSONHandler returns FIFO defaults and valid UOMs for an item as JSON.
+func (app *App) SaleItemDefaultsJSONHandler(w http.ResponseWriter, r *http.Request) {
+	itemID, _ := strconv.Atoi(r.URL.Query().Get("item_id"))
+	supplier := strings.TrimSpace(r.URL.Query().Get("supplier"))
+
+	defaultUOM, lastCost, lastPrice, lastPLNo, uoms := lookupSaleItemDefaults(itemID, supplier)
+	uomCodes := make([]string, 0, len(uoms))
+	for _, u := range uoms {
+		uomCodes = append(uomCodes, u.Code)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"default_uom": defaultUOM,
+		"cost":        lastCost,
+		"price":       lastPrice,
+		"ref_pl":      lastPLNo,
+		"uoms":        uomCodes,
+	})
+}
+
 // SaleItemRowDetailsHandler renders a single sale item row template populated with item defaults
 func (app *App) SaleItemRowDetailsHandler(w http.ResponseWriter, r *http.Request) {
 	itemIDStr := r.URL.Query().Get("item_id")
@@ -470,133 +619,7 @@ func (app *App) SaleItemRowDetailsHandler(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	var defaultUOM string
-	var lastCost, lastPrice float64
-	var lastPLNo string
-
-	if itemID > 0 {
-		_ = db.DB.Get(&defaultUOM, "SELECT default_uom FROM items WHERE id = ?", itemID)
-
-		type recBatchRow struct {
-			ID           int       `db:"id"`
-			Date         time.Time `db:"date"`
-			Qty          float64   `db:"qty"`
-			Cost         float64   `db:"cost"`
-			SellingPrice float64   `db:"selling_price"`
-			PLNo         string    `db:"pl_no"`
-			Factor       float64   `db:"factor"`
-		}
-		var recRows []recBatchRow
-		var recErr error
-		if supplier != "" {
-			recErr = db.DB.Select(&recRows, `
-				SELECT r.id, r.date, r.qty, COALESCE(r.cost, 0.0) AS cost, COALESCE(r.selling_price, 0.0) AS selling_price,
-				       COALESCE(r.pl_no, '') AS pl_no, COALESCE(u.conversion_factor, 1.0) AS factor
-				FROM receiving_logs r
-				LEFT JOIN uom_settings u ON u.item_id = r.item_id AND LOWER(u.muom) = LOWER(r.uom)
-				WHERE r.item_id = ? AND LOWER(r.supplier) = LOWER(?)
-				ORDER BY r.date ASC, r.id ASC
-			`, itemID, supplier)
-		} else {
-			recErr = db.DB.Select(&recRows, `
-				SELECT r.id, r.date, r.qty, COALESCE(r.cost, 0.0) AS cost, COALESCE(r.selling_price, 0.0) AS selling_price,
-				       COALESCE(r.pl_no, '') AS pl_no, COALESCE(u.conversion_factor, 1.0) AS factor
-				FROM receiving_logs r
-				LEFT JOIN uom_settings u ON u.item_id = r.item_id AND LOWER(u.muom) = LOWER(r.uom)
-				WHERE r.item_id = ?
-				ORDER BY r.date ASC, r.id ASC
-			`, itemID)
-		}
-
-		if recErr == nil && len(recRows) > 0 {
-			var totalSold float64
-			if supplier != "" {
-				_ = db.DB.Get(&totalSold, `
-					SELECT COALESCE(SUM(s.qty * COALESCE(u.conversion_factor, 1.0)), 0.0)
-					FROM sales_details s
-					LEFT JOIN uom_settings u ON u.item_id = s.item_id AND LOWER(u.muom) = LOWER(s.uom)
-					WHERE s.item_id = ? AND s.doc_status IN ('Posted', 'POSTED') AND LOWER(s.supplier) = LOWER(?)
-				`, itemID, supplier)
-			} else {
-				_ = db.DB.Get(&totalSold, `
-					SELECT COALESCE(SUM(s.qty * COALESCE(u.conversion_factor, 1.0)), 0.0)
-					FROM sales_details s
-					LEFT JOIN uom_settings u ON u.item_id = s.item_id AND LOWER(u.muom) = LOWER(s.uom)
-					WHERE s.item_id = ? AND s.doc_status IN ('Posted', 'POSTED')
-				`, itemID)
-			}
-
-			var totalAdjusted, negAdjusted float64
-			if supplier == "" {
-				_ = db.DB.Get(&totalAdjusted, `
-					SELECT COALESCE(SUM(a.adjustment_qty * COALESCE(u.conversion_factor, 1.0)), 0.0)
-					FROM inventory_adjustments a
-					LEFT JOIN uom_settings u ON u.item_id = a.item_id AND LOWER(u.muom) = LOWER(a.uom)
-					WHERE a.item_id = ?
-				`, itemID)
-				_ = db.DB.Get(&negAdjusted, `
-					SELECT COALESCE(SUM(-a.adjustment_qty * COALESCE(u.conversion_factor, 1.0)), 0.0)
-					FROM inventory_adjustments a
-					LEFT JOIN uom_settings u ON u.item_id = a.item_id AND LOWER(u.muom) = LOWER(a.uom)
-					WHERE a.item_id = ? AND a.adjustment_qty < 0
-				`, itemID)
-			}
-
-			totalReceived := 0.0
-			for _, rl := range recRows {
-				f := rl.Factor
-				if f <= 0 {
-					f = 1.0
-				}
-				totalReceived += rl.Qty * f
-			}
-
-			onHand := totalReceived - totalSold + totalAdjusted
-			found := false
-			if onHand > 1e-9 {
-				totalConsumed := totalSold + negAdjusted
-				cumReceived := 0.0
-				for _, rl := range recRows {
-					f := rl.Factor
-					if f <= 0 {
-						f = 1.0
-					}
-					cumReceived += rl.Qty * f
-					if cumReceived > totalConsumed+1e-9 {
-						lastCost = domain.Round2(rl.Cost / f)
-						lastPrice = domain.Round2(rl.SellingPrice / f)
-						lastPLNo = rl.PLNo
-						found = true
-						break
-					}
-				}
-			}
-
-			if !found {
-				lastRec := recRows[len(recRows)-1]
-				f := lastRec.Factor
-				if f <= 0 {
-					f = 1.0
-				}
-				lastCost = domain.Round2(lastRec.Cost / f)
-				lastPrice = domain.Round2(lastRec.SellingPrice / f)
-				lastPLNo = lastRec.PLNo
-			}
-		}
-	}
-
-	// Load only UOMs valid for this item: default_uom + any muom from uom_settings
-	var uoms []models.Uom
-	if itemID > 0 {
-		_ = db.DB.Select(&uoms, `
-			SELECT u.code FROM (
-				SELECT default_uom AS code FROM items WHERE id = ?
-				UNION
-				SELECT muom AS code FROM uom_settings WHERE item_id = ?
-			) AS u WHERE u.code != '' AND u.code IS NOT NULL
-			ORDER BY u.code ASC
-		`, itemID, itemID)
-	}
+	defaultUOM, lastCost, lastPrice, lastPLNo, uoms := lookupSaleItemDefaults(itemID, supplier)
 
 	app.Render(w, "sale_item_row.html", map[string]interface{}{
 		"Items":          items,

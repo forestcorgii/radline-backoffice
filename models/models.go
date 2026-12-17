@@ -17,21 +17,36 @@ type Category struct {
 }
 
 type Item struct {
-	ID          int     `db:"id"`
-	Code        string  `db:"code"`
-	Description string  `db:"description"`
-	DefaultUOM  string  `db:"default_uom"`
-	Model       *string `db:"model"`
-	BrandID     *int    `db:"brand_id"`
-	CategoryID  *int    `db:"category_id"`
-	Variation   *string `db:"variation"`
-	Remarks     *string `db:"remarks"`
+	ID          int        `db:"id"`
+	Code        string     `db:"code"`
+	Description string     `db:"description"`
+	DefaultUOM  string     `db:"default_uom"`
+	Model       *string    `db:"model"`
+	BrandID     *int       `db:"brand_id"`
+	CategoryID  *int       `db:"category_id"`
+	Variation   *string    `db:"variation"`
+	Remarks     *string    `db:"remarks"`
+	EditedBy    *string    `db:"edited_by"`
+	EditedAt    *time.Time `db:"edited_at"`
 }
 
 type ItemWithRelations struct {
 	Item
 	BrandName    string `db:"brand_name"`
 	CategoryName string `db:"category_name"`
+}
+
+// ItemHistoryEvent represents a unified historical log entry for an item (PL, Sold in, Adjusted, Edited in).
+type ItemHistoryEvent struct {
+	EventType     string
+	EventKey      string // "pl", "sold", "adjusted", "edited"
+	Timestamp     time.Time
+	DateDisplay   string
+	Reference     string
+	PartyOrUser   string
+	QtyDisplay    string
+	AmountDisplay string
+	Details       string
 }
 
 type UomSetting struct {

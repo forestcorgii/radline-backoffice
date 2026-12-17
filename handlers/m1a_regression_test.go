@@ -31,7 +31,7 @@ func parseM1aTemplatesForTest(t *testing.T) map[string]*template.Template {
 		templates[frag] = template.Must(template.New(frag).Funcs(funcMap).ParseFiles(files...))
 	}
 
-	parsePage("items.html", "../templates/item_row.html", "../templates/item_rows.html", "../templates/item_edit_row.html", "../templates/brand_select.html", "../templates/category_select.html", "../templates/uom_select.html", "../templates/items_results.html")
+	parsePage("items.html", "../templates/item_row.html", "../templates/item_rows.html", "../templates/brand_select.html", "../templates/category_select.html", "../templates/uom_select.html", "../templates/items_results.html")
 	parsePage("inventory.html", "../templates/inventory_stock_rows.html", "../templates/receiving_item_row.html", "../templates/adjustment_item_row.html", "../templates/receive_stock_form.html", "../templates/adjust_stock_form.html")
 	parsePage("receiving_logs.html", "../templates/receiving_rows.html", "../templates/receiving_logs_results.html", "../templates/receiving_log_row.html", "../templates/receiving_item_row.html", "../templates/receive_stock_form.html", "../templates/item_select.html")
 	parsePage("adjustment_logs.html", "../templates/adjustment_rows.html", "../templates/adjustment_item_row.html", "../templates/adjust_stock_form.html")
@@ -39,7 +39,7 @@ func parseM1aTemplatesForTest(t *testing.T) map[string]*template.Template {
 	parsePage("sales.html", "../templates/sales_rows.html", "../templates/sale_item_row.html", "../templates/sales_results.html", "../templates/item_select.html", "../templates/uom_select.html", "../templates/sale_row.html", "../templates/sale_edit_row.html")
 
 	parseFrag("item_row.html")
-	parseFrag("item_edit_row.html")
+	parseFrag("item_edit_modal.html")
 	parseFrag("items_results.html", "../templates/item_row.html", "../templates/item_rows.html")
 	parseFrag("inventory_stock_results.html", "../templates/inventory_stock_rows.html")
 	parseFrag("receiving_item_row.html")
@@ -449,5 +449,85 @@ func TestNullableSQLScansAndTemplates_ZeroNilArtifacts(t *testing.T) {
 		if po.ApplyVAT != wantVAT {
 			t.Errorf("Expected ApplyVAT=%v, got %v", wantVAT, po.ApplyVAT)
 		}
+	}
+}
+
+func TestMasterlistItemEditModalAndHistory(t *testing.T) {
+	setupIsolatedTestDB(t)
+	app := &App{Templates: parseM1aTemplatesForTest(t)}
+
+	var itemID int
+	if err := db.DB.QueryRow(`
+		INSERT INTO items (code, description, default_uom, model, variation, remarks)
+		VALUES ('HIST-1', 'History Item', 'PCS', 'M100', 'Blue', 'Initial')
+		RETURNING id
+	`).Scan(&itemID); err != nil {
+		t.Fatalf("Insert item failed: %v", err)
+	}
+
+	if _, err := db.DB.Exec(`
+		INSERT INTO receiving_logs (supplier, date, pl_no, item_id, qty, uom, unit_price, less1, less2, cost, total_cost, markup, selling_price, remarks)
+		VALUES ('ASCD', '2026-02-01', 'PL-9001', ?, 20, 'PCS', 100, 0, 0, 100, 2000, 120, 120, 'Initial stock')
+	`, itemID); err != nil {
+		t.Fatalf("Insert receiving_log failed: %v", err)
+	}
+
+	if _, err := db.DB.Exec(`
+		INSERT INTO sales_details (doc_type, doc_status, doc_date, doc_number, customer_name, supplier, item_id, qty, uom, price, total_sales, cost, total_cost, profit, ref_pl, remarks)
+		VALUES ('SI', 'Posted', '2026-02-05', 'SI-5001', 'Acme Corp', 'ASCD', ?, 5, 'PCS', 150, 750, 100, 500, 250, 'PL-9001', 'Sold to Acme')
+	`, itemID); err != nil {
+		t.Fatalf("Insert sales_detail failed: %v", err)
+	}
+
+	if _, err := db.DB.Exec(`
+		INSERT INTO inventory_adjustments (date, item_id, uom, adjustment_qty, cost, remarks)
+		VALUES ('2026-02-10', ?, 'PCS', -2, 100, 'Damaged unit')
+	`, itemID); err != nil {
+		t.Fatalf("Insert inventory_adjustment failed: %v", err)
+	}
+
+	// Update item via UpdateItemHandler
+	form := url.Values{}
+	form.Set("code", "HIST-1")
+	form.Set("description", "History Item Updated")
+	form.Set("model", "M200")
+	form.Set("default_uom", "PCS")
+	form.Set("brand_id", "0")
+	form.Set("category_id", "0")
+	form.Set("variation", "Red")
+	form.Set("remarks", "Updated remarks")
+
+	reqUpd := httptest.NewRequest(http.MethodPost, "/items/edit/"+strconv.Itoa(itemID), strings.NewReader(form.Encode()))
+	reqUpd.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqUpd.SetPathValue("id", strconv.Itoa(itemID))
+	wUpd := httptest.NewRecorder()
+	app.UpdateItemHandler(wUpd, reqUpd)
+	if wUpd.Code != http.StatusOK {
+		t.Fatalf("UpdateItemHandler expected 200, got %d: %s", wUpd.Code, wUpd.Body.String())
+	}
+	if !strings.Contains(wUpd.Header().Get("HX-Trigger"), "close-edit-item-modal") {
+		t.Errorf("Expected HX-Trigger to contain close-edit-item-modal, got %q", wUpd.Header().Get("HX-Trigger"))
+	}
+	if !strings.Contains(wUpd.Body.String(), "System") {
+		t.Errorf("Expected updated item row to include EditedBy ('System'), got: %s", wUpd.Body.String())
+	}
+
+	// Render edit modal and verify unified history stream
+	reqModal := httptest.NewRequest(http.MethodGet, "/items/edit/"+strconv.Itoa(itemID), nil)
+	reqModal.SetPathValue("id", strconv.Itoa(itemID))
+	wModal := httptest.NewRecorder()
+	app.EditItemFormHandler(wModal, reqModal)
+	if wModal.Code != http.StatusOK {
+		t.Fatalf("EditItemFormHandler expected 200, got %d: %s", wModal.Code, wModal.Body.String())
+	}
+
+	body := wModal.Body.String()
+	for _, want := range []string{"PL #PL-9001", "SI #SI-5001", "Stock Adj", "Item Edited", "Updated description, model, variation, remarks", "Edited By (User)"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Expected EditItemFormHandler modal to contain %q", want)
+		}
+	}
+	if strings.Contains(body, "<nil>") {
+		t.Errorf("EditItemFormHandler rendered <nil> in modal")
 	}
 }

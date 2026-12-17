@@ -293,3 +293,190 @@ func (app *App) SavePurchaseOrderHandler(w http.ResponseWriter, r *http.Request)
 		"message":    successMsg,
 	})
 }
+
+func nextSalesReceiptNumber(now time.Time) string {
+	return fmt.Sprintf("SR-%s-%03d", now.Format("060102"), now.Minute()*60+now.Second())
+}
+
+// SalesReceiptFormHandler renders the printable Sales Receipt Form page.
+func (app *App) SalesReceiptFormHandler(w http.ResponseWriter, r *http.Request) {
+	var items []models.Item
+	_ = db.DB.Select(&items, "SELECT id, code, description, default_uom FROM items ORDER BY description ASC LIMIT 50")
+
+	var uoms []models.Uom
+	_ = db.DB.Select(&uoms, "SELECT id, code FROM uoms ORDER BY code ASC")
+
+	now := time.Now()
+	user := GetCurrentUser(r)
+	preparedBy := ""
+	if user != nil {
+		preparedBy = user.User.FullName
+	}
+
+	app.RenderPage(w, r, "form_sales_receipt.html", map[string]interface{}{
+		"Items":            items,
+		"Uoms":             uoms,
+		"DefaultReceiptNo": nextSalesReceiptNumber(now),
+		"CurrentDate":      now.Format("2006-01-02"),
+		"PreparedBy":       preparedBy,
+	})
+}
+
+// SaveSalesReceiptHandler validates and saves a Sales Receipt directly into sales_details so all items appear on /sales.
+func (app *App) SaveSalesReceiptHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	if err := r.ParseForm(); err != nil {
+		setHXTriggerToast(w, "error", "Failed to parse form data.")
+		http.Error(w, "Invalid form data", http.StatusBadRequest)
+		return
+	}
+
+	docNumber := strings.TrimSpace(r.FormValue("doc_number"))
+	if docNumber == "" {
+		setHXTriggerToast(w, "error", "Receipt / document number is required.")
+		http.Error(w, "Receipt number is required", http.StatusBadRequest)
+		return
+	}
+
+	docDateStr := strings.TrimSpace(r.FormValue("doc_date"))
+	var docDate time.Time
+	if docDateStr == "" {
+		docDate = time.Now()
+	} else {
+		parsed, err := time.Parse("2006-01-02", docDateStr)
+		if err != nil {
+			setHXTriggerToast(w, "error", "Invalid date format. Expected YYYY-MM-DD.")
+			http.Error(w, "Invalid date format", http.StatusBadRequest)
+			return
+		}
+		docDate = parsed
+	}
+
+	docType := strings.TrimSpace(r.FormValue("doc_type"))
+	if docType == "" {
+		docType = "SI"
+	}
+	docStatus := strings.TrimSpace(r.FormValue("doc_status"))
+	if docStatus == "" {
+		docStatus = "Active"
+	}
+	supplier := strings.TrimSpace(r.FormValue("supplier"))
+	if supplier == "" {
+		supplier = "ASCD"
+	}
+	customerName := strings.TrimSpace(r.FormValue("customer_name"))
+	tinNo := strings.TrimSpace(r.FormValue("tin_no"))
+	address := strings.TrimSpace(r.FormValue("address"))
+
+	itemIDs := r.Form["item_id"]
+	qtys := r.Form["qty"]
+	uoms := r.Form["uom"]
+	prices := r.Form["price"]
+	costs := r.Form["cost"]
+	patongs := r.Form["patong"]
+	posCharges := r.Form["pos_charge"]
+	wt2307s := r.Form["wt_2307"]
+	remarkss := r.Form["remarks"]
+	refPLs := r.Form["ref_pl"]
+
+	if len(itemIDs) == 0 {
+		setHXTriggerToast(w, "error", "Please select at least one catalog item.")
+		http.Error(w, "At least one item is required", http.StatusBadRequest)
+		return
+	}
+	if len(itemIDs) != len(qtys) || len(itemIDs) != len(uoms) || len(itemIDs) != len(prices) {
+		setHXTriggerToast(w, "error", "Mismatch in item fields lengths.")
+		http.Error(w, "Mismatch in item fields lengths", http.StatusBadRequest)
+		return
+	}
+
+	var saleItems []domain.SaleItem
+	for i := range itemIDs {
+		itemID, err1 := strconv.Atoi(strings.TrimSpace(itemIDs[i]))
+		qty, err2 := strconv.ParseFloat(strings.TrimSpace(qtys[i]), 64)
+		price, err3 := strconv.ParseFloat(strings.TrimSpace(prices[i]), 64)
+		uom := strings.TrimSpace(uoms[i])
+
+		var cost float64
+		var err4 error
+		if i < len(costs) && strings.TrimSpace(costs[i]) != "" {
+			cost, err4 = strconv.ParseFloat(strings.TrimSpace(costs[i]), 64)
+		}
+
+		var patong, posCharge, wt2307 float64
+		var errP, errPOS, errWT error
+		if i < len(patongs) && strings.TrimSpace(patongs[i]) != "" {
+			patong, errP = strconv.ParseFloat(strings.TrimSpace(patongs[i]), 64)
+		}
+		if i < len(posCharges) && strings.TrimSpace(posCharges[i]) != "" {
+			posCharge, errPOS = strconv.ParseFloat(strings.TrimSpace(posCharges[i]), 64)
+		}
+		if i < len(wt2307s) && strings.TrimSpace(wt2307s[i]) != "" {
+			wt2307, errWT = strconv.ParseFloat(strings.TrimSpace(wt2307s[i]), 64)
+		}
+
+		if err1 != nil || err2 != nil || err3 != nil || err4 != nil || errP != nil || errPOS != nil || errWT != nil {
+			setHXTriggerToast(w, "error", "Invalid item or numeric input in receipt lines.")
+			http.Error(w, "Invalid item or numeric input", http.StatusBadRequest)
+			return
+		}
+
+		var refPL, remarks string
+		if i < len(refPLs) {
+			refPL = strings.TrimSpace(refPLs[i])
+		}
+		if i < len(remarkss) {
+			remarks = strings.TrimSpace(remarkss[i])
+		}
+
+		saleItems = append(saleItems, domain.SaleItem{
+			ItemID:    itemID,
+			Qty:       qty,
+			UOM:       uom,
+			Price:     price,
+			Cost:      cost,
+			Patong:    patong,
+			POSCharge: posCharge,
+			WT2307:    wt2307,
+			Remarks:   remarks,
+			RefPL:     refPL,
+		})
+	}
+
+	sale, err := domain.NewSale(docType, docStatus, docDate, docNumber, customerName, supplier, saleItems)
+	if err != nil {
+		setHXTriggerToast(w, "error", err.Error())
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	sale.SetCustomerDetails(tinNo, address)
+
+	if statusCode, err := app.persistSale(r, sale); err != nil {
+		setHXTriggerToast(w, "error", err.Error())
+		http.Error(w, err.Error(), statusCode)
+		return
+	}
+
+	nextReceiptNo := nextSalesReceiptNumber(time.Now())
+	successMsg := fmt.Sprintf("Sales Receipt %s saved! %d item(s) reflected in Sales Encoding.", sale.DocNumber, len(saleItems))
+	setHXTrigger(w, map[string]any{
+		"show-toast": map[string]string{
+			"type":    "success",
+			"message": successMsg,
+		},
+		"sales-added": true,
+	})
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success":         true,
+		"doc_number":      sale.DocNumber,
+		"next_receipt_no": nextReceiptNo,
+		"items_count":     len(saleItems),
+		"message":         successMsg,
+	})
+}

@@ -1,0 +1,156 @@
+{{ define "item_edit_modal.html" }}
+<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; margin-bottom:1rem; border-bottom:1px solid var(--border-color); padding-bottom:0.75rem;">
+    <div>
+        <h3 style="margin:0; font-size:1.0625rem; font-weight:700; color:var(--text-main);">Edit Masterlist Item</h3>
+        <p style="margin:0.2rem 0 0; font-size:0.78125rem; color:var(--text-muted);">
+            <span style="font-weight:600; color:var(--text-main);">{{ .Item.Code }}</span> · {{ .Item.Description }}
+        </p>
+    </div>
+    <button type="button" class="btn btn-secondary btn-sm" onclick="closeEditItemModal()">✕ Close</button>
+</div>
+
+<form id="edit-item-modal-form"
+      hx-post="/items/edit/{{ .Item.ID }}"
+      hx-target="#item-row-{{ .Item.ID }}"
+      hx-swap="outerHTML"
+      hx-disabled-elt="find button[type='submit']">
+    <div class="grid grid-cols-3" style="gap:0.75rem;">
+        <div class="form-group" style="margin-bottom:0;">
+            <label for="edit-item-code">Item Code</label>
+            <input type="text" id="edit-item-code" name="code" value="{{ .Item.Code }}" required class="form-input">
+        </div>
+        <div class="form-group" style="margin-bottom:0; grid-column: span 2;">
+            <label for="edit-item-description">Description</label>
+            <input type="text" id="edit-item-description" name="description" value="{{ .Item.Description }}" required class="form-input" style="font-weight:500;">
+        </div>
+    </div>
+
+    <div class="grid grid-cols-3 mt-3" style="gap:0.75rem;">
+        <div class="form-group" style="margin-bottom:0;">
+            <label for="edit-item-model">Model</label>
+            <input type="text" id="edit-item-model" name="model" value="{{ derefStr .Item.Model }}" class="form-input">
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+            <label for="edit-item-brand">Brand</label>
+            <select id="edit-item-brand" name="brand_id" class="form-input">
+                <option value="0">-- No Brand --</option>
+                {{ $selectedBrand := derefInt .Item.BrandID }}
+                {{ range .Brands }}
+                <option value="{{ .ID }}" {{ if eq .ID $selectedBrand }}selected{{ end }}>{{ .Name }}</option>
+                {{ end }}
+            </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+            <label for="edit-item-category">Category</label>
+            <select id="edit-item-category" name="category_id" class="form-input">
+                <option value="0">-- No Category --</option>
+                {{ $selectedCategory := derefInt .Item.CategoryID }}
+                {{ range .Categories }}
+                <option value="{{ .ID }}" {{ if eq .ID $selectedCategory }}selected{{ end }}>{{ .Name }}</option>
+                {{ end }}
+            </select>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-3 mt-3" style="gap:0.75rem;">
+        <div class="form-group" style="margin-bottom:0;">
+            <label for="edit-item-uom">Default UOM</label>
+            <select id="edit-item-uom" name="default_uom" required class="form-input">
+                {{ $selectedUOM := .Item.DefaultUOM }}
+                {{ range .Uoms }}
+                <option value="{{ .Code }}" {{ if eq .Code $selectedUOM }}selected{{ end }}>{{ .Code }}</option>
+                {{ end }}
+            </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+            <label for="edit-item-variation">Variation</label>
+            <input type="text" id="edit-item-variation" name="variation" value="{{ derefStr .Item.Variation }}" class="form-input" placeholder="e.g. Red, 220V, Large">
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+            <label for="edit-item-remarks">Remarks</label>
+            <input type="text" id="edit-item-remarks" name="remarks" value="{{ derefStr .Item.Remarks }}" class="form-input" placeholder="Optional notes">
+        </div>
+    </div>
+
+    <div class="grid grid-cols-2 mt-3" style="gap:0.75rem; padding:0.625rem 0.75rem; border-radius:var(--radius); background:hsl(var(--muted) / 0.45); border:1px solid var(--border-color);">
+        <div class="form-group" style="margin-bottom:0;">
+            <label style="font-size:0.75rem; color:var(--text-muted); margin-bottom:0.2rem;">Edited By (User)</label>
+            {{ $editedBy := derefStr .Item.EditedBy }}
+            <input type="text" value="{{ if $editedBy }}{{ $editedBy }}{{ else }}—{{ end }}" readonly class="form-input" style="background:transparent; border-style:dashed; color:var(--text-main); font-weight:500;">
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+            <label style="font-size:0.75rem; color:var(--text-muted); margin-bottom:0.2rem;">Last Edited</label>
+            <input type="text" value="{{ .EditedAtDisplay }}" readonly class="form-input" style="background:transparent; border-style:dashed; color:var(--text-muted);">
+        </div>
+    </div>
+
+    <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1rem; padding-bottom:0.875rem; border-bottom:1px solid var(--border-color);">
+        <button type="button" class="btn btn-secondary" onclick="closeEditItemModal()">Cancel</button>
+        <button type="submit" class="btn">Save Changes</button>
+    </div>
+</form>
+
+<div style="margin-top:0.875rem;">
+    <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.625rem;">
+        <div>
+            <h4 style="margin:0; font-size:0.875rem; font-weight:700; color:var(--text-main);">Historical Activity Stream</h4>
+            <p style="margin:0.125rem 0 0; font-size:0.75rem; color:var(--text-muted);">Unified timeline of PL receiving, Sold in invoices, Adjustments, and Item edits</p>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:0.35rem;" id="item-history-filter-bar">
+            <button type="button" class="btn btn-sm item-history-tab active" onclick="filterItemHistory('all', this)">All ({{ len .History }})</button>
+            <button type="button" class="btn btn-secondary btn-sm item-history-tab" onclick="filterItemHistory('pl', this)">PL</button>
+            <button type="button" class="btn btn-secondary btn-sm item-history-tab" onclick="filterItemHistory('sold', this)">Sold in</button>
+            <button type="button" class="btn btn-secondary btn-sm item-history-tab" onclick="filterItemHistory('adjusted', this)">Adjusted</button>
+            <button type="button" class="btn btn-secondary btn-sm item-history-tab" onclick="filterItemHistory('edited', this)">Edited in</button>
+        </div>
+    </div>
+
+    <div style="max-height:260px; overflow-y:auto; border:1px solid var(--border-color); border-radius:var(--radius);">
+        {{ if .History }}
+        <table style="width:100%; border-collapse:collapse; font-size:0.78125rem;" id="item-history-table">
+            <thead style="position:sticky; top:0; background:hsl(var(--muted) / 0.9); backdrop-filter:blur(4px); z-index:1;">
+                <tr style="border-bottom:1px solid var(--border-color); text-align:left;">
+                    <th style="padding:0.45rem 0.6rem; font-weight:600; white-space:nowrap;">Date</th>
+                    <th style="padding:0.45rem 0.6rem; font-weight:600; white-space:nowrap;">Type</th>
+                    <th style="padding:0.45rem 0.6rem; font-weight:600; white-space:nowrap;">Reference</th>
+                    <th style="padding:0.45rem 0.6rem; font-weight:600; white-space:nowrap;">Party / User</th>
+                    <th style="padding:0.45rem 0.6rem; font-weight:600; white-space:nowrap;">Qty</th>
+                    <th style="padding:0.45rem 0.6rem; font-weight:600; white-space:nowrap;">Amount</th>
+                    <th style="padding:0.45rem 0.6rem; font-weight:600;">Details</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{ range .History }}
+                <tr class="item-history-row" data-event-key="{{ .EventKey }}" style="border-bottom:1px solid hsl(var(--border) / 0.6);">
+                    <td style="padding:0.45rem 0.6rem; white-space:nowrap; color:var(--text-muted);">{{ .DateDisplay }}</td>
+                    <td style="padding:0.45rem 0.6rem; white-space:nowrap;">
+                        {{ if eq .EventKey "pl" }}
+                        <span class="badge" style="background:hsl(217 91% 60% / 0.14); color:hsl(217 91% 45%);">PL</span>
+                        {{ else if eq .EventKey "sold" }}
+                        <span class="badge" style="background:hsl(142 71% 45% / 0.14); color:hsl(142 71% 35%);">Sold in</span>
+                        {{ else if eq .EventKey "adjusted" }}
+                        <span class="badge" style="background:hsl(38 92% 50% / 0.16); color:hsl(32 95% 38%);">Adjusted</span>
+                        {{ else }}
+                        <span class="badge" style="background:hsl(243 75% 59% / 0.14); color:hsl(243 75% 52%);">Edited in</span>
+                        {{ end }}
+                    </td>
+                    <td style="padding:0.45rem 0.6rem; white-space:nowrap; font-weight:600;">{{ .Reference }}</td>
+                    <td style="padding:0.45rem 0.6rem; white-space:nowrap;">{{ if .PartyOrUser }}{{ .PartyOrUser }}{{ else }}—{{ end }}</td>
+                    <td style="padding:0.45rem 0.6rem; white-space:nowrap; font-variant-numeric:tabular-nums;">{{ .QtyDisplay }}</td>
+                    <td style="padding:0.45rem 0.6rem; white-space:nowrap; font-variant-numeric:tabular-nums; color:var(--text-muted);">{{ .AmountDisplay }}</td>
+                    <td style="padding:0.45rem 0.6rem; color:var(--text-muted);">{{ if .Details }}{{ .Details }}{{ else }}—{{ end }}</td>
+                </tr>
+                {{ end }}
+            </tbody>
+        </table>
+        <div id="item-history-empty-filter" style="display:none; padding:1.25rem; text-align:center; color:var(--text-muted); font-size:0.8125rem;">
+            No historical events match this filter.
+        </div>
+        {{ else }}
+        <div style="padding:1.5rem; text-align:center; color:var(--text-muted); font-size:0.8125rem;">
+            No historical PL, sales, adjustment, or edit logs recorded for this item yet.
+        </div>
+        {{ end }}
+    </div>
+</div>
+{{ end }}

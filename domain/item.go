@@ -54,3 +54,31 @@ func NewItem(id int, code, description, defaultUOM, model string, brandID, categ
 		Remarks:     remarks,
 	}, nil
 }
+
+// SummarizeItemChanges returns a concise human-readable summary of changed fields between two Items.
+func SummarizeItemChanges(oldItem, newItem Item) string {
+	checks := []struct {
+		label   string
+		changed bool
+	}{
+		{"code", strings.TrimSpace(oldItem.Code) != strings.TrimSpace(newItem.Code)},
+		{"description", strings.TrimSpace(oldItem.Description) != strings.TrimSpace(newItem.Description)},
+		{"default UOM", strings.TrimSpace(oldItem.DefaultUOM) != strings.TrimSpace(newItem.DefaultUOM)},
+		{"model", strings.TrimSpace(oldItem.Model) != strings.TrimSpace(newItem.Model)},
+		{"brand", oldItem.BrandID != newItem.BrandID},
+		{"category", oldItem.CategoryID != newItem.CategoryID},
+		{"variation", strings.TrimSpace(oldItem.Variation) != strings.TrimSpace(newItem.Variation)},
+		{"remarks", strings.TrimSpace(oldItem.Remarks) != strings.TrimSpace(newItem.Remarks)},
+	}
+
+	var changedFields []string
+	for _, c := range checks {
+		if c.changed {
+			changedFields = append(changedFields, c.label)
+		}
+	}
+	if len(changedFields) == 0 {
+		return "Updated item details"
+	}
+	return "Updated " + strings.Join(changedFields, ", ")
+}

@@ -19,7 +19,7 @@ func parseFormsTemplatesForTest() map[string]*template.Template {
 	templates := make(map[string]*template.Template)
 	funcMap := TemplateFuncMap()
 
-	pages := []string{"form_purchase_order.html", "form_quotation.html"}
+	pages := []string{"form_purchase_order.html", "form_quotation.html", "form_sales_receipt.html"}
 	for _, page := range pages {
 		t := template.New(page).Funcs(funcMap)
 		files := []string{"../templates/base.html", "../templates/" + page}
@@ -230,6 +230,174 @@ func TestForms_PurchaseOrderAndSearch(t *testing.T) {
 		app.SavePurchaseOrderHandler(w, req)
 		if w.Code != http.StatusBadRequest {
 			t.Fatalf("expected 400 for empty vendor, got %d", w.Code)
+		}
+	})
+}
+
+func TestForms_SalesReceiptSaveAndReflectsInSales(t *testing.T) {
+	setupIsolatedTestDB(t)
+
+	if _, err := db.DB.Exec("INSERT INTO uoms (code) VALUES ('PCS'), ('BOX') ON CONFLICT DO NOTHING"); err != nil {
+		t.Fatalf("Failed to seed uoms: %v", err)
+	}
+	if _, err := db.DB.Exec("INSERT INTO items (code, description, default_uom) VALUES ('ITM-SR-1', 'Brake Pad Front', 'PCS'), ('ITM-SR-2', 'Oil Filter Heavy', 'PCS') ON CONFLICT DO NOTHING"); err != nil {
+		t.Fatalf("Failed to seed items: %v", err)
+	}
+
+	var item1ID, item2ID int
+	if err := db.DB.Get(&item1ID, "SELECT id FROM items WHERE code = 'ITM-SR-1'"); err != nil {
+		t.Fatalf("Failed to get item1 id: %v", err)
+	}
+	if err := db.DB.Get(&item2ID, "SELECT id FROM items WHERE code = 'ITM-SR-2'"); err != nil {
+		t.Fatalf("Failed to get item2 id: %v", err)
+	}
+
+	// Seed receiving logs so FIFO defaults and stock checks work
+	if _, err := db.DB.Exec(
+		"INSERT INTO receiving_logs (date, supplier, pl_no, item_id, qty, uom, cost, total_cost, selling_price) VALUES (?, 'ASCD', 'PL-100', ?, 20, 'PCS', 100.0, 2000.0, 150.0), (?, 'ASCD', 'PL-101', ?, 15, 'PCS', 80.0, 1200.0, 130.0)",
+		time.Now(), item1ID, time.Now(), item2ID,
+	); err != nil {
+		t.Fatalf("Failed to seed receiving_logs: %v", err)
+	}
+
+	templates := parseFormsTemplatesForTest()
+	salesTmpl := template.New("sales.html").Funcs(TemplateFuncMap())
+	salesTmpl = template.Must(salesTmpl.ParseFiles(
+		"../templates/base.html",
+		"../templates/sales.html",
+		"../templates/sales_rows.html",
+		"../templates/sale_item_row.html",
+		"../templates/sales_results.html",
+		"../templates/item_select.html",
+		"../templates/uom_select.html",
+		"../templates/sale_row.html",
+		"../templates/sale_edit_row.html",
+	))
+	templates["sales.html"] = salesTmpl
+
+	app := &App{
+		Templates: templates,
+	}
+
+	t.Run("GET /forms/sales-receipt renders", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/forms/sales-receipt", nil)
+		w := httptest.NewRecorder()
+		app.SalesReceiptFormHandler(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected status 200, got %d", w.Code)
+		}
+		body := w.Body.String()
+		if !strings.Contains(body, "Sales Receipt Form") {
+			t.Errorf("expected Sales Receipt Form in body")
+		}
+		if !strings.Contains(body, "Save Sales Receipt") {
+			t.Errorf("expected Save Sales Receipt button in body")
+		}
+	})
+
+	t.Run("GET /sales/item-defaults returns FIFO defaults", func(t *testing.T) {
+		req := httptest.NewRequest("GET", fmt.Sprintf("/sales/item-defaults?item_id=%d&supplier=ASCD", item1ID), nil)
+		w := httptest.NewRecorder()
+		app.SaleItemDefaultsJSONHandler(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected status 200, got %d", w.Code)
+		}
+		var resp map[string]interface{}
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("failed to decode JSON: %v", err)
+		}
+		if resp["default_uom"] != "PCS" || resp["ref_pl"] != "PL-100" {
+			t.Errorf("unexpected defaults: %+v", resp)
+		}
+		if resp["cost"] != 100.0 || resp["price"] != 150.0 {
+			t.Errorf("unexpected FIFO cost/price: %+v", resp)
+		}
+	})
+
+	t.Run("POST /forms/sales-receipt/save persists all items and reflects in /sales", func(t *testing.T) {
+		receiptNo := fmt.Sprintf("SR-TEST-%d", time.Now().UnixNano())
+		form := url.Values{}
+		form.Set("doc_number", receiptNo)
+		form.Set("doc_date", "2026-12-17")
+		form.Set("doc_type", "SI")
+		form.Set("doc_status", "Active")
+		form.Set("supplier", "ASCD")
+		form.Set("customer_name", "Acme Fleet Corp")
+		form.Set("tin_no", "123-456-789-000")
+		form.Set("address", "Manila")
+
+		form.Add("item_id", fmt.Sprintf("%d", item1ID))
+		form.Add("uom", "PCS")
+		form.Add("qty", "3")
+		form.Add("price", "150.00")
+		form.Add("cost", "100.00")
+		form.Add("ref_pl", "PL-100")
+		form.Add("remarks", "From Sales Receipt")
+
+		form.Add("item_id", fmt.Sprintf("%d", item2ID))
+		form.Add("uom", "PCS")
+		form.Add("qty", "2")
+		form.Add("price", "130.00")
+		form.Add("cost", "80.00")
+		form.Add("ref_pl", "PL-101")
+		form.Add("remarks", "From Sales Receipt")
+
+		req := httptest.NewRequest("POST", "/forms/sales-receipt/save", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		app.SaveSalesReceiptHandler(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected status 200, got %d: %s", w.Code, w.Body.String())
+		}
+		triggerHdr := w.Header().Get("HX-Trigger")
+		if !strings.Contains(triggerHdr, "show-toast") || !strings.Contains(triggerHdr, "sales-added") {
+			t.Errorf("expected show-toast and sales-added in HX-Trigger, got %s", triggerHdr)
+		}
+
+		// Verify rows in sales_details
+		var count int
+		if err := db.DB.Get(&count, "SELECT COUNT(*) FROM sales_details WHERE doc_number = ?", receiptNo); err != nil {
+			t.Fatalf("failed to query sales_details: %v", err)
+		}
+		if count != 2 {
+			t.Fatalf("expected 2 sales_details rows, got %d", count)
+		}
+
+		// Verify /sales page reflects both items
+		salesReq := httptest.NewRequest("GET", "/sales?search="+url.QueryEscape(receiptNo), nil)
+		salesW := httptest.NewRecorder()
+		app.SalesHandler(salesW, salesReq)
+
+		if salesW.Code != http.StatusOK {
+			t.Fatalf("expected /sales 200, got %d", salesW.Code)
+		}
+		salesBody := salesW.Body.String()
+		if !strings.Contains(salesBody, receiptNo) {
+			t.Errorf("expected receiptNo %s in /sales output", receiptNo)
+		}
+		if !strings.Contains(salesBody, "Brake Pad Front") || !strings.Contains(salesBody, "Oil Filter Heavy") {
+			t.Errorf("expected both items to reflect in /sales output")
+		}
+	})
+
+	t.Run("POST /forms/sales-receipt/save rejects missing receipt number", func(t *testing.T) {
+		form := url.Values{}
+		form.Set("doc_number", "")
+		form.Add("item_id", fmt.Sprintf("%d", item1ID))
+		form.Add("uom", "PCS")
+		form.Add("qty", "1")
+		form.Add("price", "100")
+
+		req := httptest.NewRequest("POST", "/forms/sales-receipt/save", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		app.SaveSalesReceiptHandler(w, req)
+
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for empty doc_number, got %d", w.Code)
 		}
 	})
 }

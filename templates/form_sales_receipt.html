@@ -1,0 +1,920 @@
+{{ define "form_sales_receipt.html" }}
+{{ template "base.html" . }}
+{{ end }}
+
+{{ define "content" }}
+<div class="form-document-container">
+    <!-- Non-printable top action bar -->
+    <div class="document-action-bar no-print">
+        <div class="action-bar-left">
+            <span class="action-badge" style="color: #4f46e5;">Sales Document Generator</span>
+            <h2 style="margin: 0; font-size: 1.25rem; font-weight: 700;">Sales Receipt Form</h2>
+        </div>
+        <div class="action-bar-right">
+            <a href="/sales" hx-get="/sales" hx-target="#main-content" hx-push-url="true" class="btn btn-secondary" style="text-decoration: none;">
+                View Sales Encoding
+            </a>
+            <button type="button" class="btn btn-secondary" onclick="resetSRForm()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
+                Reset
+            </button>
+            <button type="button" class="btn btn-secondary" onclick="window.print()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                Print
+            </button>
+            <button type="button" class="btn" id="btn-save-sr" onclick="saveSRForm()" style="background: #4f46e5; color: #fff;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+                Save Sales Receipt
+            </button>
+        </div>
+    </div>
+
+    <!-- The Printable Document Card -->
+    <div class="document-sheet card" id="sr-sheet">
+        <!-- Sheet Header -->
+        <div class="sheet-header">
+            <div class="sheet-company-info">
+                <div class="sheet-logo-badge" style="background: linear-gradient(135deg, #4f46e5, #3730a3);">R</div>
+                <div>
+                    <h1 class="sheet-company-title">RAV ENTERPRISES</h1>
+                    <p class="sheet-company-sub">Auto Parts, Hardware & Industrial Solutions</p>
+                    <p class="sheet-meta-line">TIN: 123-456-789-000 · VAT Registered</p>
+                    <p class="sheet-meta-line">Tel: (02) 8123-4567 · Email: sales@rav.ph</p>
+                </div>
+            </div>
+            <div class="sheet-doc-badge">
+                <div class="sheet-doc-type" style="color: #4f46e5;">SALES RECEIPT</div>
+                <div class="sheet-doc-number-row">
+                    <span class="sheet-label-sm">RECEIPT NO:</span>
+                    <input type="text" id="sr_doc_number" class="sheet-input-clean bold" value="{{ .DefaultReceiptNo }}" style="width: 150px; font-weight: 700; text-align: right; color: #3730a3;">
+                </div>
+                <div class="sheet-doc-date-row">
+                    <span class="sheet-label-sm">DATE:</span>
+                    <input type="date" id="sr_doc_date" class="sheet-input-clean" value="{{ .CurrentDate }}" style="width: 140px; text-align: right;">
+                </div>
+                <div class="sheet-doc-date-row">
+                    <span class="sheet-label-sm">DOC TYPE:</span>
+                    <select id="sr_doc_type" class="sheet-input-clean" style="width: 140px; text-align: right;">
+                        <option value="SI" selected>Sales Invoice (SI)</option>
+                        <option value="DR">Delivery Receipt (DR)</option>
+                        <option value="SR">Sales Receipt (SR)</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <hr class="sheet-divider">
+
+        <!-- Parties Section: Customer & Sales Metadata -->
+        <div class="sheet-parties-grid">
+            <div class="sheet-party-box">
+                <div class="sheet-party-heading" style="color: #3730a3;">CUSTOMER / SOLD TO</div>
+                <div class="sheet-form-row" style="position: relative;">
+                    <label class="sheet-field-label">Customer Name:</label>
+                    <input type="text" id="sr_customer_name" class="sheet-input-clean" placeholder="Client / Company Name" style="flex: 1; font-weight: 600;" autocomplete="off"
+                        oninput="handleCustomerAutocomplete(this, 'sr_tin_no', 'sr_address')"
+                        onkeydown="handleCustomerKeydown(event, this, 'sr_tin_no', 'sr_address')">
+                </div>
+                <div class="sheet-form-row">
+                    <label class="sheet-field-label">TIN No.:</label>
+                    <input type="text" id="sr_tin_no" class="sheet-input-clean" placeholder="000-000-000-000" style="flex: 1;">
+                </div>
+                <div class="sheet-form-row">
+                    <label class="sheet-field-label">Address:</label>
+                    <input type="text" id="sr_address" class="sheet-input-clean" placeholder="Billing / Delivery Address" style="flex: 1;">
+                </div>
+            </div>
+
+            <div class="sheet-party-box">
+                <div class="sheet-party-heading" style="color: #3730a3;">SALES ENCODING DETAILS</div>
+                <div class="sheet-form-row">
+                    <label class="sheet-field-label">Supplier:</label>
+                    <select id="sr_supplier" class="sheet-input-clean" style="flex: 1;" onchange="refreshAllSRItemDefaults()">
+                        <option value="ASCD" selected>ASCD</option>
+                        <option value="RENOWN">RENOWN</option>
+                        <option value="OTHER">OTHER</option>
+                    </select>
+                </div>
+                <div class="sheet-form-row">
+                    <label class="sheet-field-label">Status:</label>
+                    <select id="sr_doc_status" class="sheet-input-clean" style="flex: 1;">
+                        <option value="Active" selected>Active</option>
+                        <option value="Posted">Posted</option>
+                    </select>
+                </div>
+                <div class="sheet-form-row">
+                    <label class="sheet-field-label">Prepared By:</label>
+                    <input type="text" id="sr_prepared_by" class="sheet-input-clean" value="{{ .PreparedBy }}" placeholder="Sales Representative" style="flex: 1;" oninput="syncSRSigPreparedBy(this.value)">
+                </div>
+            </div>
+        </div>
+
+        <!-- Items Table -->
+        <div class="sheet-table-wrapper">
+            <table class="sheet-items-table" id="sr-items-table">
+                <thead>
+                    <tr>
+                        <th style="width: 40px; text-align: center;">#</th>
+                        <th>Item Description</th>
+                        <th style="width: 140px;">Item Code</th>
+                        <th style="width: 85px; text-align: center;">UOM</th>
+                        <th style="width: 90px; text-align: right;">Qty</th>
+                        <th style="width: 120px; text-align: right;">Unit Price</th>
+                        <th style="width: 130px; text-align: right;">Total</th>
+                        <th style="width: 45px; text-align: center;" class="no-print"></th>
+                    </tr>
+                </thead>
+                <tbody id="sr-items-tbody">
+                    <tr class="sr-item-row">
+                        <td class="row-index" style="text-align: center; color: var(--text-muted);">1</td>
+                        <td>
+                            <input type="hidden" class="item-id-input" value="">
+                            <input type="hidden" class="item-cost-input" value="0">
+                            <input type="hidden" class="item-ref-pl-input" value="">
+                            <input type="text" class="sheet-input-table item-desc-input" list="sr-catalog-items-list" placeholder="Search or select catalog item..." oninput="onSRItemInput(this)">
+                        </td>
+                        <td>
+                            <input type="text" class="sheet-input-table item-code-input" placeholder="Item Code" readonly>
+                        </td>
+                        <td>
+                            <input type="text" class="sheet-input-table item-uom-input" placeholder="PCS" style="text-align: center;">
+                        </td>
+                        <td>
+                            <input type="number" step="any" min="0" value="1" class="sheet-input-table item-qty-input" style="text-align: right;" oninput="recalcSRSheet()">
+                        </td>
+                        <td>
+                            <input type="number" step="any" min="0" value="0.00" class="sheet-input-table item-price-input" style="text-align: right;" oninput="recalcSRSheet()">
+                        </td>
+                        <td style="text-align: right; font-weight: 600;" class="item-line-total">₱0.00</td>
+                        <td class="no-print" style="text-align: center;">
+                            <button type="button" class="btn-sheet-del" onclick="removeSRRow(this)" title="Delete row">✕</button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <datalist id="sr-catalog-items-list">
+            {{ range .Items }}
+            <option value="{{ .Description }}" data-id="{{ .ID }}" data-code="{{ .Code }}" data-uom="{{ .DefaultUOM }}" label="{{ .Code }}">{{ .Code }}</option>
+            {{ end }}
+        </datalist>
+
+        <div class="sheet-table-actions no-print">
+            <button type="button" class="btn btn-secondary" onclick="addSRRow()" style="padding: 0.35rem 0.75rem; font-size: 0.8125rem;">
+                + Add Item Row
+            </button>
+        </div>
+
+        <!-- Calculation Summary & Notes -->
+        <div class="sheet-summary-grid">
+            <div class="sheet-notes-box">
+                <div class="sheet-party-heading" style="color: #3730a3;">REMARKS / NOTES</div>
+                <textarea id="sr_notes" class="sheet-textarea-clean" rows="3" placeholder="Optional remarks (saved to each line item in Sales Encoding)..."></textarea>
+            </div>
+
+            <div class="sheet-totals-box">
+                <div class="totals-row">
+                    <span class="totals-label">Subtotal:</span>
+                    <span class="totals-value" id="sr-subtotal">₱0.00</span>
+                </div>
+                <div class="totals-row">
+                    <span class="totals-label">VAT (12%):</span>
+                    <div style="display: flex; align-items: center; justify-content: flex-end; gap: 6px;">
+                        <label class="no-print" style="font-size: 0.75rem; display: flex; align-items: center; gap: 3px; cursor: pointer;">
+                            <input type="checkbox" id="sr_apply_vat" onchange="recalcSRSheet()"> Apply VAT
+                        </label>
+                        <span class="totals-value" id="sr-vat-amt">₱0.00</span>
+                    </div>
+                </div>
+                <hr style="margin: 0.5rem 0; border: none; border-top: 1px solid var(--border-color);">
+                <div class="totals-row grand-total">
+                    <span class="totals-label bold">TOTAL RECEIPT AMOUNT:</span>
+                    <span class="totals-value bold" id="sr-grand-total" style="color: #4f46e5;">₱0.00</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Signatures Section -->
+        <div class="sheet-signatures">
+            <div class="sig-block">
+                <div class="sig-line"></div>
+                <div class="sig-title">Prepared By</div>
+                <input type="text" id="sr_sig_prepared_by" class="sig-input" value="{{ .PreparedBy }}" placeholder="Sales Representative">
+            </div>
+            <div class="sig-block">
+                <div class="sig-line"></div>
+                <div class="sig-title">Approved By</div>
+                <input type="text" id="sr_approved_by" class="sig-input" value="Operations / Managing Director" placeholder="Operations / Managing Director">
+            </div>
+            <div class="sig-block">
+                <div class="sig-line"></div>
+                <div class="sig-title">Received By</div>
+                <div class="sig-subtitle">Customer Signature & Date</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.form-document-container {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding-bottom: 3rem;
+}
+.document-action-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--surface-color);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius);
+    padding: 0.85rem 1.25rem;
+    margin-bottom: 1.25rem;
+    box-shadow: var(--shadow);
+}
+.action-bar-left {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+.action-badge {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+.action-bar-right {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+.document-sheet {
+    background: #ffffff;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius);
+    padding: 2.5rem;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+    color: #1e293b;
+}
+.sheet-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1.5rem;
+}
+.sheet-company-info {
+    display: flex;
+    gap: 1rem;
+    align-items: flex-start;
+}
+.sheet-logo-badge {
+    width: 48px;
+    height: 48px;
+    color: #ffffff;
+    font-weight: 900;
+    font-size: 1.5rem;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 8px rgba(79, 70, 229, 0.3);
+}
+.sheet-company-title {
+    margin: 0;
+    font-size: 1.35rem;
+    font-weight: 800;
+    color: #0f172a;
+    letter-spacing: 0.02em;
+}
+.sheet-company-sub {
+    margin: 0.15rem 0 0.35rem;
+    font-size: 0.8125rem;
+    color: #64748b;
+    font-weight: 500;
+}
+.sheet-meta-line {
+    margin: 0;
+    font-size: 0.75rem;
+    color: #64748b;
+    line-height: 1.35;
+}
+.sheet-doc-badge {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.35rem;
+}
+.sheet-doc-type {
+    font-size: 1.25rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    margin-bottom: 0.25rem;
+}
+.sheet-doc-number-row, .sheet-doc-date-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+.sheet-label-sm {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    color: #64748b;
+    letter-spacing: 0.04em;
+}
+.sheet-divider {
+    margin: 1.5rem 0;
+    border: none;
+    border-top: 1px solid #e2e8f0;
+}
+.sheet-parties-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem;
+    margin-bottom: 1.5rem;
+}
+.sheet-party-box {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+.sheet-party-heading {
+    font-size: 0.6875rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    margin-bottom: 0.25rem;
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 0.35rem;
+}
+.sheet-form-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+.sheet-field-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #475569;
+    width: 110px;
+    flex-shrink: 0;
+}
+.sheet-input-clean {
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    padding: 0.25rem 0.45rem;
+    font-size: 0.8125rem;
+    color: #0f172a;
+    background: #ffffff;
+    font-family: inherit;
+    transition: border-color 0.15s;
+}
+.sheet-input-clean:focus {
+    outline: none;
+    border-color: #4f46e5;
+}
+.sheet-table-wrapper {
+    margin-bottom: 0.75rem;
+    overflow-x: auto;
+}
+.sheet-items-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+}
+.sheet-items-table th {
+    background: #f1f5f9;
+    color: #334155;
+    font-weight: 700;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    padding: 0.55rem 0.65rem;
+    border-top: 2px solid #cbd5e1;
+    border-bottom: 2px solid #cbd5e1;
+    text-align: left;
+}
+.sheet-items-table td {
+    padding: 0.4rem 0.45rem;
+    border-bottom: 1px solid #e2e8f0;
+    vertical-align: middle;
+}
+.sheet-input-table {
+    width: 100%;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 0.35rem 0.4rem;
+    font-size: 0.8125rem;
+    color: #0f172a;
+    background: transparent;
+    font-family: inherit;
+    transition: all 0.15s;
+}
+.sheet-input-table:hover {
+    background: #f8fafc;
+    border-color: #e2e8f0;
+}
+.sheet-input-table:focus {
+    outline: none;
+    background: #ffffff;
+    border-color: #4f46e5;
+    box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.15);
+}
+.btn-sheet-del {
+    background: transparent;
+    border: none;
+    color: #94a3b8;
+    cursor: pointer;
+    font-size: 0.875rem;
+    padding: 0.25rem 0.4rem;
+    border-radius: 4px;
+    transition: all 0.15s;
+}
+.btn-sheet-del:hover {
+    color: #ef4444;
+    background: #fef2f2;
+}
+.sheet-table-actions {
+    margin-bottom: 1.5rem;
+}
+.sheet-summary-grid {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 2rem;
+    margin-bottom: 3rem;
+}
+.sheet-notes-box {
+    display: flex;
+    flex-direction: column;
+}
+.sheet-textarea-clean {
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 0.65rem;
+    font-size: 0.75rem;
+    color: #334155;
+    background: #f8fafc;
+    font-family: inherit;
+    resize: vertical;
+    line-height: 1.5;
+}
+.sheet-textarea-clean:focus {
+    outline: none;
+    border-color: #4f46e5;
+    background: #ffffff;
+}
+.sheet-totals-box {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 1rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+.totals-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.8125rem;
+}
+.totals-label {
+    color: #475569;
+    font-weight: 500;
+}
+.totals-value {
+    font-weight: 600;
+    color: #0f172a;
+    font-variant-numeric: tabular-nums;
+}
+.grand-total {
+    font-size: 1rem;
+    padding-top: 0.25rem;
+}
+.sheet-signatures {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2.5rem;
+    margin-top: 3.5rem;
+    padding-top: 1rem;
+}
+.sig-block {
+    text-align: center;
+}
+.sig-line {
+    border-bottom: 1px solid #64748b;
+    height: 1.5rem;
+    margin-bottom: 0.4rem;
+}
+.sig-title {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #0f172a;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+.sig-subtitle {
+    font-size: 0.6875rem;
+    color: #64748b;
+    margin-top: 0.15rem;
+}
+.sig-input {
+    border: none;
+    background: transparent;
+    text-align: center;
+    font-size: 0.75rem;
+    color: #475569;
+    width: 100%;
+    margin-top: 0.15rem;
+    font-family: inherit;
+}
+.sig-input:focus {
+    outline: none;
+    border-bottom: 1px dashed #4f46e5;
+}
+@media print {
+    .no-print, .sidebar, .topbar, .mobile-header {
+        display: none !important;
+    }
+    body, .main-content {
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+    }
+    .form-document-container {
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    .document-sheet {
+        box-shadow: none !important;
+        border: none !important;
+        padding: 0 !important;
+    }
+    .sheet-input-clean, .sheet-input-table, .sheet-textarea-clean, .sig-input {
+        border-color: transparent !important;
+        background: transparent !important;
+        appearance: none !important;
+        -webkit-appearance: none !important;
+    }
+    .sheet-party-box, .sheet-totals-box {
+        background: #ffffff !important;
+        border-color: #cbd5e1 !important;
+    }
+}
+@media (max-width: 768px) {
+    .document-sheet {
+        padding: 1.25rem;
+    }
+    .sheet-header, .sheet-parties-grid, .sheet-summary-grid, .sheet-signatures {
+        grid-template-columns: 1fr;
+        flex-direction: column;
+    }
+    .sheet-doc-badge {
+        align-items: flex-start;
+    }
+}
+</style>
+
+<script>
+window._srItemSearchCache = window._srItemSearchCache || new Map();
+
+function onSRItemInput(inputEl) {
+    var row = inputEl.closest('tr');
+    var datalist = document.getElementById('sr-catalog-items-list');
+    if (!row || !datalist) return;
+
+    var rawVal = inputEl.value.trim();
+
+    function tryMatchOption() {
+        var currentVal = inputEl.value.trim().toLowerCase();
+        if (!currentVal) {
+            row.querySelector('.item-id-input').value = '';
+            row.querySelector('.item-code-input').value = '';
+            return;
+        }
+        var matchedOpt = Array.from(datalist.options).find(function (o) {
+            return (o.value && o.value.toLowerCase() === currentVal) ||
+                (o.getAttribute('data-code') && o.getAttribute('data-code').toLowerCase() === currentVal) ||
+                (o.getAttribute('label') && o.getAttribute('label').toLowerCase() === currentVal);
+        });
+        if (matchedOpt) {
+            var itemId = matchedOpt.getAttribute('data-id') || '';
+            var itemCode = matchedOpt.getAttribute('data-code') || '';
+            var defaultUom = matchedOpt.getAttribute('data-uom') || 'PCS';
+            row.querySelector('.item-id-input').value = itemId;
+            row.querySelector('.item-code-input').value = itemCode;
+            var uomInput = row.querySelector('.item-uom-input');
+            if (uomInput && !uomInput.value) uomInput.value = defaultUom;
+            if (itemId) {
+                fetchSRItemDefaults(row, itemId);
+            }
+        } else {
+            row.querySelector('.item-id-input').value = '';
+        }
+    }
+
+    function applyItemsToDatalist(items) {
+        var existingByValue = new Map();
+        Array.from(datalist.options).forEach(function (opt) {
+            if (opt.value) existingByValue.set(opt.value.toLowerCase(), opt);
+        });
+        items.forEach(function (it) {
+            var desc = it.description || '';
+            var code = it.code || '';
+            var uom = it.default_uom || 'PCS';
+            var id = it.id || '';
+            if (desc && !existingByValue.has(desc.toLowerCase())) {
+                var opt = document.createElement('option');
+                opt.value = desc;
+                opt.setAttribute('data-id', id);
+                opt.setAttribute('data-code', code);
+                opt.setAttribute('data-uom', uom);
+                opt.setAttribute('label', code);
+                opt.textContent = code;
+                datalist.appendChild(opt);
+                existingByValue.set(desc.toLowerCase(), opt);
+            }
+        });
+        tryMatchOption();
+    }
+
+    tryMatchOption();
+
+    if (window._srItemSearchCache.has(rawVal)) {
+        applyItemsToDatalist(window._srItemSearchCache.get(rawVal));
+        return;
+    }
+
+    clearTimeout(window._srSearchDebounceTimer);
+    window._srSearchDebounceTimer = setTimeout(function () {
+        fetch('/items/search?q=' + encodeURIComponent(rawVal) + '&limit=50&format=json', {
+            headers: { 'Accept': 'application/json' }
+        })
+        .then(function (res) { return res.json(); })
+        .then(function (items) {
+            if (Array.isArray(items)) {
+                window._srItemSearchCache.set(rawVal, items);
+                applyItemsToDatalist(items);
+            }
+        })
+        .catch(function (err) { console.error("Error fetching items for sales receipt:", err); });
+    }, 80);
+}
+
+function fetchSRItemDefaults(row, itemId) {
+    var supplier = document.getElementById('sr_supplier')?.value || '';
+    fetch('/sales/item-defaults?item_id=' + encodeURIComponent(itemId) + '&supplier=' + encodeURIComponent(supplier), {
+        headers: { 'Accept': 'application/json' }
+    })
+    .then(function (res) { return res.json(); })
+    .then(function (data) {
+        if (!data) return;
+        var uomInput = row.querySelector('.item-uom-input');
+        var priceInput = row.querySelector('.item-price-input');
+        var costInput = row.querySelector('.item-cost-input');
+        var refPLInput = row.querySelector('.item-ref-pl-input');
+        if (uomInput && data.default_uom) uomInput.value = data.default_uom;
+        if (costInput && data.cost !== undefined) costInput.value = Number(data.cost).toFixed(2);
+        if (refPLInput && data.ref_pl !== undefined) refPLInput.value = data.ref_pl;
+        if (priceInput && data.price > 0) priceInput.value = Number(data.price).toFixed(2);
+        recalcSRSheet();
+    })
+    .catch(function (err) { console.error("Error fetching item defaults:", err); });
+}
+
+function refreshAllSRItemDefaults() {
+    var rows = document.querySelectorAll('#sr-items-tbody .sr-item-row');
+    rows.forEach(function (row) {
+        var itemId = row.querySelector('.item-id-input')?.value;
+        if (itemId) {
+            fetchSRItemDefaults(row, itemId);
+        }
+    });
+}
+
+function recalcSRSheet() {
+    var subtotal = 0;
+    var rows = document.querySelectorAll('#sr-items-tbody .sr-item-row');
+    rows.forEach(function (row, idx) {
+        var indexEl = row.querySelector('.row-index');
+        if (indexEl) indexEl.textContent = idx + 1;
+
+        var qty = parseFloat(row.querySelector('.item-qty-input')?.value) || 0;
+        var price = parseFloat(row.querySelector('.item-price-input')?.value) || 0;
+        var lineTotal = qty * price;
+        subtotal += lineTotal;
+
+        var totalCell = row.querySelector('.item-line-total');
+        if (totalCell) totalCell.textContent = '₱' + lineTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    });
+
+    var applyVat = document.getElementById('sr_apply_vat')?.checked || false;
+    var vatAmt = applyVat ? subtotal * 0.12 : 0;
+    var grandTotal = subtotal + vatAmt;
+
+    var subtotalEl = document.getElementById('sr-subtotal');
+    if (subtotalEl) subtotalEl.textContent = '₱' + subtotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    var vatAmtEl = document.getElementById('sr-vat-amt');
+    if (vatAmtEl) vatAmtEl.textContent = '₱' + vatAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    var grandTotalEl = document.getElementById('sr-grand-total');
+    if (grandTotalEl) grandTotalEl.textContent = '₱' + grandTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function addSRRow() {
+    var tbody = document.getElementById('sr-items-tbody');
+    if (!tbody) return;
+
+    var newRow = document.createElement('tr');
+    newRow.className = 'sr-item-row';
+    newRow.innerHTML =
+        '<td class="row-index" style="text-align: center; color: var(--text-muted);"></td>' +
+        '<td>' +
+            '<input type="hidden" class="item-id-input" value="">' +
+            '<input type="hidden" class="item-cost-input" value="0">' +
+            '<input type="hidden" class="item-ref-pl-input" value="">' +
+            '<input type="text" class="sheet-input-table item-desc-input" list="sr-catalog-items-list" placeholder="Search or select catalog item..." oninput="onSRItemInput(this)">' +
+        '</td>' +
+        '<td><input type="text" class="sheet-input-table item-code-input" placeholder="Item Code" readonly></td>' +
+        '<td><input type="text" class="sheet-input-table item-uom-input" placeholder="PCS" style="text-align: center;"></td>' +
+        '<td><input type="number" step="any" min="0" value="1" class="sheet-input-table item-qty-input" style="text-align: right;" oninput="recalcSRSheet()"></td>' +
+        '<td><input type="number" step="any" min="0" value="0.00" class="sheet-input-table item-price-input" style="text-align: right;" oninput="recalcSRSheet()"></td>' +
+        '<td style="text-align: right; font-weight: 600;" class="item-line-total">₱0.00</td>' +
+        '<td class="no-print" style="text-align: center;"><button type="button" class="btn-sheet-del" onclick="removeSRRow(this)" title="Delete row">✕</button></td>';
+    tbody.appendChild(newRow);
+    recalcSRSheet();
+}
+
+function removeSRRow(btn) {
+    var tbody = document.getElementById('sr-items-tbody');
+    if (tbody && tbody.children.length > 1) {
+        btn.closest('tr')?.remove();
+        recalcSRSheet();
+    }
+}
+
+function clearSRFields() {
+    document.getElementById('sr_customer_name').value = '';
+    document.getElementById('sr_tin_no').value = '';
+    document.getElementById('sr_address').value = '';
+    document.getElementById('sr_apply_vat').checked = false;
+    if (document.getElementById('sr_notes')) document.getElementById('sr_notes').value = '';
+
+    var tbody = document.getElementById('sr-items-tbody');
+    if (tbody) {
+        while (tbody.children.length > 1) {
+            tbody.removeChild(tbody.lastChild);
+        }
+        var firstRow = tbody.children[0];
+        firstRow.querySelector('.item-id-input').value = '';
+        firstRow.querySelector('.item-cost-input').value = '0';
+        firstRow.querySelector('.item-ref-pl-input').value = '';
+        firstRow.querySelector('.item-desc-input').value = '';
+        firstRow.querySelector('.item-code-input').value = '';
+        firstRow.querySelector('.item-uom-input').value = '';
+        firstRow.querySelector('.item-qty-input').value = '1';
+        firstRow.querySelector('.item-price-input').value = '0.00';
+    }
+    recalcSRSheet();
+}
+
+async function resetSRForm() {
+    var confirmed = typeof window.showShadcnAlertDialog === 'function'
+        ? await window.showShadcnAlertDialog({
+            title: 'Reset Sales Receipt',
+            description: 'Reset the sales receipt form to default?',
+            isConfirm: true,
+            confirmText: 'Reset',
+            cancelText: 'Cancel'
+        })
+        : window.confirm("Reset the sales receipt form to default?");
+    if (confirmed) {
+        clearSRFields();
+    }
+}
+
+async function saveSRForm() {
+    var docNumber = document.getElementById('sr_doc_number')?.value.trim();
+    var docDate = document.getElementById('sr_doc_date')?.value.trim();
+    var docType = document.getElementById('sr_doc_type')?.value.trim() || 'SI';
+    var docStatus = document.getElementById('sr_doc_status')?.value.trim() || 'Active';
+    var supplier = document.getElementById('sr_supplier')?.value.trim() || 'ASCD';
+    var customerName = document.getElementById('sr_customer_name')?.value.trim() || '';
+    var tinNo = document.getElementById('sr_tin_no')?.value.trim() || '';
+    var address = document.getElementById('sr_address')?.value.trim() || '';
+    var notes = document.getElementById('sr_notes')?.value.trim() || '';
+
+    if (!docNumber) {
+        alert("Please enter a Receipt Number.");
+        document.getElementById('sr_doc_number')?.focus();
+        return;
+    }
+
+    var rows = document.querySelectorAll('#sr-items-tbody .sr-item-row');
+    var formParams = new URLSearchParams();
+    formParams.append('doc_number', docNumber);
+    formParams.append('doc_date', docDate);
+    formParams.append('doc_type', docType);
+    formParams.append('doc_status', docStatus);
+    formParams.append('supplier', supplier);
+    formParams.append('customer_name', customerName);
+    formParams.append('tin_no', tinNo);
+    formParams.append('address', address);
+
+    var validItemCount = 0;
+    var missingCatalogItem = false;
+    rows.forEach(function (row) {
+        var itemId = row.querySelector('.item-id-input')?.value.trim() || '';
+        var desc = row.querySelector('.item-desc-input')?.value.trim() || '';
+        var uom = row.querySelector('.item-uom-input')?.value.trim() || 'PCS';
+        var qty = parseFloat(row.querySelector('.item-qty-input')?.value) || 0;
+        var price = parseFloat(row.querySelector('.item-price-input')?.value) || 0;
+        var cost = parseFloat(row.querySelector('.item-cost-input')?.value) || 0;
+        var refPL = row.querySelector('.item-ref-pl-input')?.value.trim() || '';
+
+        if (desc && !itemId) {
+            missingCatalogItem = true;
+            return;
+        }
+        if (itemId && qty > 0) {
+            formParams.append('item_id', itemId);
+            formParams.append('uom', uom);
+            formParams.append('qty', qty.toString());
+            formParams.append('price', price.toString());
+            formParams.append('cost', cost.toString());
+            formParams.append('ref_pl', refPL);
+            formParams.append('remarks', notes);
+            validItemCount++;
+        }
+    });
+
+    if (missingCatalogItem) {
+        alert("Please select valid items from the catalog dropdown so they can be linked in Sales Encoding.");
+        return;
+    }
+    if (validItemCount === 0) {
+        alert("Please add at least one catalog item with a valid quantity (> 0).");
+        return;
+    }
+
+    var saveBtn = document.getElementById('btn-save-sr');
+    if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Saving...';
+    }
+
+    try {
+        var response = await fetch('/forms/sales-receipt/save', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'HX-Request': 'true'
+            },
+            body: formParams.toString()
+        });
+
+        var triggerHdr = response.headers.get('HX-Trigger');
+        if (triggerHdr) {
+            try {
+                var triggerObj = JSON.parse(triggerHdr);
+                for (var evtName in triggerObj) {
+                    document.body.dispatchEvent(new CustomEvent(evtName, { detail: triggerObj[evtName] }));
+                }
+            } catch (e) {}
+        }
+
+        if (response.ok) {
+            var data = await response.json();
+            clearSRFields();
+            if (data.next_receipt_no) {
+                document.getElementById('sr_doc_number').value = data.next_receipt_no;
+            }
+        } else {
+            var errText = await response.text();
+            alert("Failed to save sales receipt: " + errText);
+        }
+    } catch (err) {
+        alert("Network error while saving sales receipt: " + err.message);
+    } finally {
+        if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.innerHTML =
+                '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>' +
+                ' Save Sales Receipt';
+        }
+    }
+}
+
+recalcSRSheet();
+
+function syncSRSigPreparedBy(val) {
+    var sigInput = document.getElementById('sr_sig_prepared_by');
+    if (sigInput) sigInput.value = val;
+}
+</script>
+{{ end }}

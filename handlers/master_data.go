@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"rav/db"
 	"rav/domain"
@@ -463,6 +465,7 @@ func (app *App) ItemsHandler(w http.ResponseWriter, r *http.Request) {
 
 	query := `
 		SELECT i.id, i.code, i.description, i.default_uom, i.model, i.brand_id, i.category_id, i.variation, i.remarks,
+		       COALESCE(i.edited_by, '') as edited_by, i.edited_at,
 		       COALESCE(b.name, '') as brand_name, COALESCE(c.name, '') as category_name
 		FROM items i
 		LEFT JOIN brands b ON i.brand_id = b.id
@@ -581,10 +584,14 @@ func (app *App) AddItemHandler(w http.ResponseWriter, r *http.Request) {
 		categoryID = domItem.CategoryID
 	}
 
-	_, err = db.DB.Exec(`
-		INSERT INTO items (code, description, model, brand_id, category_id, default_uom, variation, remarks)
-		VALUES (?, ?, ?, ?, ?, ?, ?, '')
-	`, domItem.Code, domItem.Description, domItem.Model, brandID, categoryID, domItem.DefaultUOM, domItem.Variation)
+	editor := resolveEditorUsername(r)
+
+	var newID int
+	err = db.DB.QueryRow(`
+		INSERT INTO items (code, description, model, brand_id, category_id, default_uom, variation, remarks, edited_by, edited_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, CURRENT_TIMESTAMP)
+		RETURNING id
+	`, domItem.Code, domItem.Description, domItem.Model, brandID, categoryID, domItem.DefaultUOM, domItem.Variation, editor).Scan(&newID)
 	if err != nil {
 		setToastTrigger(w, "error", "Failed to add item. Code might already be in use.")
 		if isUniqueViolationErr(err) {
@@ -595,11 +602,204 @@ func (app *App) AddItemHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	app.LogActivity(r, "CREATE_ITEM", "Item", strconv.Itoa(newID), fmt.Sprintf("Created item %s (%s)", domItem.Code, domItem.Description))
+
 	setToastTrigger(w, "success", "Item added successfully!", "item-added")
 	w.WriteHeader(http.StatusOK)
 }
 
-// EditItemFormHandler renders the inline edit form for an item
+func resolveEditorUsername(r *http.Request) string {
+	if r != nil {
+		if ctxUser := GetCurrentUser(r); ctxUser != nil && strings.TrimSpace(ctxUser.User.Username) != "" {
+			return ctxUser.User.Username
+		}
+	}
+	return "System"
+}
+
+func derefStringPtr(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func derefIntPtr(v *int) int {
+	if v == nil {
+		return 0
+	}
+	return *v
+}
+
+func fetchItemHistory(itemID int) []models.ItemHistoryEvent {
+	var events []models.ItemHistoryEvent
+
+	// 1. PL (Receiving Logs)
+	var recRows []struct {
+		Date      time.Time `db:"date"`
+		PLNo      string    `db:"pl_no"`
+		Supplier  string    `db:"supplier"`
+		Qty       float64   `db:"qty"`
+		UOM       string    `db:"uom"`
+		Cost      float64   `db:"cost"`
+		TotalCost float64   `db:"total_cost"`
+		Remarks   string    `db:"remarks"`
+	}
+	_ = db.DB.Select(&recRows, `
+		SELECT date, COALESCE(pl_no, '') as pl_no, COALESCE(supplier, '') as supplier,
+		       qty, COALESCE(uom, '') as uom, cost, total_cost, COALESCE(remarks, '') as remarks
+		FROM receiving_logs
+		WHERE item_id = ?
+		ORDER BY date DESC, id DESC
+		LIMIT 50
+	`, itemID)
+	for _, r := range recRows {
+		ref := "PL"
+		if strings.TrimSpace(r.PLNo) != "" {
+			ref = "PL #" + strings.TrimSpace(r.PLNo)
+		}
+		events = append(events, models.ItemHistoryEvent{
+			EventType:     "PL",
+			EventKey:      "pl",
+			Timestamp:     r.Date,
+			DateDisplay:   r.Date.Format("2006-01-02"),
+			Reference:     ref,
+			PartyOrUser:   r.Supplier,
+			QtyDisplay:    fmt.Sprintf("+%.2f %s", r.Qty, r.UOM),
+			AmountDisplay: fmt.Sprintf("Cost %.2f (Total %.2f)", r.Cost, r.TotalCost),
+			Details:       r.Remarks,
+		})
+	}
+
+	// 2. Sold in (Sales Details)
+	var saleRows []struct {
+		DocDate      time.Time `db:"doc_date"`
+		DocType      string    `db:"doc_type"`
+		DocNumber    string    `db:"doc_number"`
+		DocStatus    string    `db:"doc_status"`
+		CustomerName string    `db:"customer_name"`
+		Qty          float64   `db:"qty"`
+		UOM          string    `db:"uom"`
+		Price        float64   `db:"price"`
+		TotalSales   float64   `db:"total_sales"`
+		RefPL        string    `db:"ref_pl"`
+		Remarks      string    `db:"remarks"`
+	}
+	_ = db.DB.Select(&saleRows, `
+		SELECT doc_date, COALESCE(doc_type, 'SI') as doc_type, COALESCE(doc_number, '') as doc_number,
+		       COALESCE(doc_status, '') as doc_status, COALESCE(customer_name, '') as customer_name,
+		       qty, COALESCE(uom, '') as uom, price, total_sales, COALESCE(ref_pl, '') as ref_pl, COALESCE(remarks, '') as remarks
+		FROM sales_details
+		WHERE item_id = ?
+		ORDER BY doc_date DESC, id DESC
+		LIMIT 50
+	`, itemID)
+	for _, s := range saleRows {
+		ref := strings.TrimSpace(s.DocType + " #" + s.DocNumber)
+		if s.DocNumber == "" {
+			ref = s.DocType
+		}
+		var detailParts []string
+		if s.DocStatus != "" {
+			detailParts = append(detailParts, s.DocStatus)
+		}
+		if s.RefPL != "" {
+			detailParts = append(detailParts, "Ref PL: "+s.RefPL)
+		}
+		if s.Remarks != "" {
+			detailParts = append(detailParts, s.Remarks)
+		}
+		events = append(events, models.ItemHistoryEvent{
+			EventType:     "Sold in",
+			EventKey:      "sold",
+			Timestamp:     s.DocDate,
+			DateDisplay:   s.DocDate.Format("2006-01-02"),
+			Reference:     ref,
+			PartyOrUser:   s.CustomerName,
+			QtyDisplay:    fmt.Sprintf("-%.2f %s", s.Qty, s.UOM),
+			AmountDisplay: fmt.Sprintf("%.2f (Total %.2f)", s.Price, s.TotalSales),
+			Details:       strings.Join(detailParts, " • "),
+		})
+	}
+
+	// 3. Adjusted (Inventory Adjustments)
+	var adjRows []struct {
+		Date          time.Time `db:"date"`
+		AdjustmentID  *int      `db:"adjustment_id"`
+		UOM           string    `db:"uom"`
+		AdjustmentQty float64   `db:"adjustment_qty"`
+		Cost          float64   `db:"cost"`
+		Remarks       string    `db:"remarks"`
+	}
+	_ = db.DB.Select(&adjRows, `
+		SELECT date, adjustment_id, COALESCE(uom, '') as uom, adjustment_qty, cost, COALESCE(remarks, '') as remarks
+		FROM inventory_adjustments
+		WHERE item_id = ?
+		ORDER BY date DESC, id DESC
+		LIMIT 50
+	`, itemID)
+	for _, a := range adjRows {
+		ref := "Stock Adj"
+		if a.AdjustmentID != nil && *a.AdjustmentID > 0 {
+			ref = fmt.Sprintf("Adj #%d", *a.AdjustmentID)
+		}
+		sign := ""
+		if a.AdjustmentQty > 0 {
+			sign = "+"
+		}
+		events = append(events, models.ItemHistoryEvent{
+			EventType:     "Adjusted",
+			EventKey:      "adjusted",
+			Timestamp:     a.Date,
+			DateDisplay:   a.Date.Format("2006-01-02"),
+			Reference:     ref,
+			PartyOrUser:   "Inventory",
+			QtyDisplay:    fmt.Sprintf("%s%.2f %s", sign, a.AdjustmentQty, a.UOM),
+			AmountDisplay: fmt.Sprintf("Cost %.2f", a.Cost),
+			Details:       a.Remarks,
+		})
+	}
+
+	// 4. Edited in (Activity Logs)
+	var editRows []struct {
+		CreatedAt time.Time `db:"created_at"`
+		Username  string    `db:"username"`
+		Action    string    `db:"action"`
+		Details   string    `db:"details"`
+	}
+	_ = db.DB.Select(&editRows, `
+		SELECT created_at, COALESCE(username, '') as username, COALESCE(action, '') as action, COALESCE(details, '') as details
+		FROM activity_logs
+		WHERE entity_type = 'Item' AND entity_id = ?
+		ORDER BY created_at DESC, id DESC
+		LIMIT 50
+	`, strconv.Itoa(itemID))
+	for _, e := range editRows {
+		ref := "Item Edited"
+		if e.Action == "CREATE_ITEM" {
+			ref = "Item Created"
+		}
+		events = append(events, models.ItemHistoryEvent{
+			EventType:     "Edited in",
+			EventKey:      "edited",
+			Timestamp:     e.CreatedAt,
+			DateDisplay:   e.CreatedAt.Format("2006-01-02 15:04"),
+			Reference:     ref,
+			PartyOrUser:   e.Username,
+			QtyDisplay:    "—",
+			AmountDisplay: "—",
+			Details:       e.Details,
+		})
+	}
+
+	sort.SliceStable(events, func(i, j int) bool {
+		return events[i].Timestamp.After(events[j].Timestamp)
+	})
+
+	return events
+}
+
+// EditItemFormHandler renders the edit modal content and unified history stream for an item
 func (app *App) EditItemFormHandler(w http.ResponseWriter, r *http.Request) {
 	idStr := r.PathValue("id")
 	id, err := strconv.Atoi(idStr)
@@ -609,7 +809,11 @@ func (app *App) EditItemFormHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var item models.Item
-	err = db.DB.Get(&item, "SELECT * FROM items WHERE id = ?", id)
+	err = db.DB.Get(&item, `
+		SELECT id, code, description, default_uom, model, brand_id, category_id, variation, remarks,
+		       COALESCE(edited_by, '') as edited_by, edited_at
+		FROM items WHERE id = ?
+	`, id)
 	if err != nil {
 		http.Error(w, "Item not found", http.StatusNotFound)
 		return
@@ -624,27 +828,43 @@ func (app *App) EditItemFormHandler(w http.ResponseWriter, r *http.Request) {
 	var uoms []models.Uom
 	_ = db.DB.Select(&uoms, "SELECT id, code FROM uoms ORDER BY code ASC")
 
-	data := struct {
-		Item       models.Item
-		Brands     []models.Brand
-		Categories []models.Category
-		Uoms       []models.Uom
-	}{
-		Item:       item,
-		Brands:     brands,
-		Categories: categories,
-		Uoms:       uoms,
+	editedAtDisplay := "—"
+	if item.EditedAt != nil && !item.EditedAt.IsZero() {
+		editedAtDisplay = item.EditedAt.Format("2006-01-02 15:04")
 	}
 
-	app.Render(w, "item_edit_row.html", data)
+	data := struct {
+		Item            models.Item
+		Brands          []models.Brand
+		Categories      []models.Category
+		Uoms            []models.Uom
+		History         []models.ItemHistoryEvent
+		EditedAtDisplay string
+	}{
+		Item:            item,
+		Brands:          brands,
+		Categories:      categories,
+		Uoms:            uoms,
+		History:         fetchItemHistory(id),
+		EditedAtDisplay: editedAtDisplay,
+	}
+
+	app.Render(w, "item_edit_modal.html", data)
 }
 
-// UpdateItemHandler updates an item
+// UpdateItemHandler updates an item and records audit metadata
 func (app *App) UpdateItemHandler(w http.ResponseWriter, r *http.Request) {
 	idStr := r.PathValue("id")
 	id, err := strconv.Atoi(idStr)
 	if err != nil {
 		http.Error(w, "Invalid item ID", http.StatusBadRequest)
+		return
+	}
+
+	var existing models.Item
+	err = db.DB.Get(&existing, "SELECT id, code, description, default_uom, model, brand_id, category_id, variation, remarks FROM items WHERE id = ?", id)
+	if err != nil {
+		http.Error(w, "Item not found", http.StatusNotFound)
 		return
 	}
 
@@ -654,6 +874,8 @@ func (app *App) UpdateItemHandler(w http.ResponseWriter, r *http.Request) {
 	defaultUom := r.FormValue("default_uom")
 	brandIDStr := r.FormValue("brand_id")
 	categoryIDStr := r.FormValue("category_id")
+	variation := r.FormValue("variation")
+	remarks := r.FormValue("remarks")
 
 	brandIDVal, _ := strconv.Atoi(brandIDStr)
 	if brandIDVal < 0 {
@@ -664,7 +886,7 @@ func (app *App) UpdateItemHandler(w http.ResponseWriter, r *http.Request) {
 		categoryIDVal = 0
 	}
 
-	domItem, err := domain.NewItem(id, code, description, defaultUom, model, brandIDVal, categoryIDVal, "", "")
+	domItem, err := domain.NewItem(id, code, description, defaultUom, model, brandIDVal, categoryIDVal, variation, remarks)
 	if err != nil {
 		setToastTrigger(w, "error", "Code, Description and Default UOM are required.")
 		http.Error(w, "Missing required fields", http.StatusBadRequest)
@@ -681,11 +903,13 @@ func (app *App) UpdateItemHandler(w http.ResponseWriter, r *http.Request) {
 		categoryID = domItem.CategoryID
 	}
 
+	editor := resolveEditorUsername(r)
+
 	_, err = db.DB.Exec(`
 		UPDATE items
-		SET code = ?, description = ?, model = ?, brand_id = ?, category_id = ?, default_uom = ?
+		SET code = ?, description = ?, model = ?, brand_id = ?, category_id = ?, default_uom = ?, variation = ?, remarks = ?, edited_by = ?, edited_at = CURRENT_TIMESTAMP
 		WHERE id = ?
-	`, domItem.Code, domItem.Description, domItem.Model, brandID, categoryID, domItem.DefaultUOM, id)
+	`, domItem.Code, domItem.Description, domItem.Model, brandID, categoryID, domItem.DefaultUOM, domItem.Variation, domItem.Remarks, editor, id)
 	if err != nil {
 		setToastTrigger(w, "error", "Failed to update item. Code might already be in use.")
 		if isUniqueViolationErr(err) {
@@ -696,9 +920,23 @@ func (app *App) UpdateItemHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	oldDomain := domain.Item{
+		ID:          existing.ID,
+		Code:        existing.Code,
+		Description: existing.Description,
+		DefaultUOM:  existing.DefaultUOM,
+		Model:       derefStringPtr(existing.Model),
+		BrandID:     derefIntPtr(existing.BrandID),
+		CategoryID:  derefIntPtr(existing.CategoryID),
+		Variation:   derefStringPtr(existing.Variation),
+		Remarks:     derefStringPtr(existing.Remarks),
+	}
+	app.LogActivity(r, "UPDATE_ITEM", "Item", strconv.Itoa(id), domain.SummarizeItemChanges(oldDomain, domItem))
+
 	var item models.ItemWithRelations
 	err = db.DB.Get(&item, `
 		SELECT i.id, i.code, i.description, i.default_uom, i.model, i.brand_id, i.category_id, i.variation, i.remarks,
+		       COALESCE(i.edited_by, '') as edited_by, i.edited_at,
 		       COALESCE(b.name, '') as brand_name, COALESCE(c.name, '') as category_name
 		FROM items i
 		LEFT JOIN brands b ON i.brand_id = b.id
@@ -710,7 +948,7 @@ func (app *App) UpdateItemHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	setToastTrigger(w, "success", "Item updated successfully!")
+	setToastTrigger(w, "success", "Item updated successfully!", "close-edit-item-modal")
 	app.Render(w, "item_row.html", item)
 }
 
@@ -726,6 +964,7 @@ func (app *App) ItemRowHandler(w http.ResponseWriter, r *http.Request) {
 	var item models.ItemWithRelations
 	err = db.DB.Get(&item, `
 		SELECT i.id, i.code, i.description, i.default_uom, i.model, i.brand_id, i.category_id, i.variation, i.remarks,
+		       COALESCE(i.edited_by, '') as edited_by, i.edited_at,
 		       COALESCE(b.name, '') as brand_name, COALESCE(c.name, '') as category_name
 		FROM items i
 		LEFT JOIN brands b ON i.brand_id = b.id
@@ -756,6 +995,7 @@ func (app *App) DeleteItemHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	app.LogActivity(r, "DELETE_ITEM", "Item", idStr, "Deleted item ID "+idStr)
 	w.Header().Set("HX-Trigger", `{"show-toast": {"type": "success", "message": "Item deleted successfully!"}}`)
 	w.WriteHeader(http.StatusOK)
 }

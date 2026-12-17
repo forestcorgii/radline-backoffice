@@ -5,10 +5,13 @@
     <div class="td" data-col="brand">{{ if .BrandName }}{{ .BrandName }}{{ else }}—{{ end }}</div>
     <div class="td" data-col="category">{{ if .CategoryName }}{{ .CategoryName }}{{ else }}—{{ end }}</div>
     <div class="td" data-col="default_uom"><span class="badge badge-secondary">{{ .DefaultUOM }}</span></div>
+    {{ $eb := derefStr .EditedBy }}<div class="td" data-col="edited_by">{{ if $eb }}{{ $eb }}{{ else }}—{{ end }}</div>
     <div class="td" data-col="actions">
         <div class="actions-cell">
-            <button class="btn-table-action" hx-get="/items/edit/{{ .ID }}" hx-target="#item-row-{{ .ID }}"
-                hx-swap="outerHTML" title="Edit">
+            <button class="btn-table-action" hx-get="/items/edit/{{ .ID }}" hx-target="#edit-item-modal-body"
+                hx-swap="innerHTML"
+                hx-on::after-request="if(event.detail.successful) openEditItemModal()"
+                title="Edit & View History">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round">
                     <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
