@@ -15,6 +15,10 @@ const (
 	PermSalesCreate      = "sales:create"
 	PermSalesEdit        = "sales:edit"
 	PermSalesDelete      = "sales:delete"
+	PermExpensesView     = "expenses:view"
+	PermExpensesCreate   = "expenses:create"
+	PermExpensesEdit     = "expenses:edit"
+	PermExpensesDelete   = "expenses:delete"
 	PermInventoryView    = "inventory:view"
 	PermInventoryReceive = "inventory:receive"
 	PermInventoryAdjust  = "inventory:adjust"
@@ -43,6 +47,10 @@ func GetSystemPermissions() []PermissionDef {
 		{Key: PermSalesCreate, Name: "Create Sales", Category: "Sales", Description: "Issue and record new sales transactions"},
 		{Key: PermSalesEdit, Name: "Edit Sales", Category: "Sales", Description: "Modify existing sales transactions"},
 		{Key: PermSalesDelete, Name: "Delete Sales", Category: "Sales", Description: "Delete or cancel sales transactions"},
+		{Key: PermExpensesView, Name: "View Expenses", Category: "Expenses", Description: "Access to expenses and payrolls list"},
+		{Key: PermExpensesCreate, Name: "Create Expenses", Category: "Expenses", Description: "Record new operating expenses and payrolls"},
+		{Key: PermExpensesEdit, Name: "Edit Expenses", Category: "Expenses", Description: "Modify expenses, payrolls, and mark payments paid"},
+		{Key: PermExpensesDelete, Name: "Delete Expenses", Category: "Expenses", Description: "Delete operating expenses and payroll records"},
 		{Key: PermInventoryView, Name: "View Inventory", Category: "Inventory", Description: "View stock levels and monthly inventory reports"},
 		{Key: PermInventoryReceive, Name: "Receive Stock", Category: "Inventory", Description: "Log incoming items and supplier deliveries"},
 		{Key: PermInventoryAdjust, Name: "Adjust Stock", Category: "Inventory", Description: "Perform inventory count reconciliation & adjustments"},

@@ -1,0 +1,99 @@
+<tr id="expense-row-{{ .Expense.ID }}" style="background: var(--bg-surface-elevated, #f8fafc);">
+    <td colspan="10" style="padding: 0.75rem;">
+        <form hx-post="/expenses/edit/{{ .Expense.ID }}" hx-target="#expense-row-{{ .Expense.ID }}" hx-swap="outerHTML">
+            <input type="hidden" name="is_payroll" value="{{ if .Expense.IsPayroll }}true{{ else }}false{{ end }}">
+            <div class="grid grid-cols-4" style="gap: 0.6rem; align-items: end;">
+                <div class="form-group" style="margin: 0;">
+                    <label style="font-size: 0.72rem;">Date</label>
+                    <input type="date" name="expense_date" value="{{ .Expense.ExpenseDate.Format "2006-01-02" }}" required class="form-input">
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label style="font-size: 0.72rem;">Category</label>
+                    <select name="category" class="form-input">
+                        {{ range .Categories }}
+                        <option value="{{ . }}" {{ if eq $.Expense.Category . }}selected{{ end }}>{{ . }}</option>
+                        {{ end }}
+                    </select>
+                </div>
+                {{ if .Expense.IsPayroll }}
+                <div class="form-group" style="margin: 0;">
+                    <label style="font-size: 0.72rem;">Employee Name</label>
+                    <input type="text" name="employee_name" value="{{ .Expense.EmployeeName }}" required class="form-input">
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label style="font-size: 0.72rem;">Pay Period</label>
+                    <input type="text" name="pay_period" value="{{ .Expense.PayPeriod }}" class="form-input">
+                </div>
+                {{ else }}
+                <div class="form-group" style="margin: 0;">
+                    <label style="font-size: 0.72rem;">Description</label>
+                    <input type="text" name="description" value="{{ .Expense.Description }}" required class="form-input">
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label style="font-size: 0.72rem;">Vendor / Payee</label>
+                    <select name="vendor_payee" class="form-input">
+                        <option value="">-- Select Vendor / Payee --</option>
+                        {{ if .HasCustomVendor }}
+                        <option value="{{ .Expense.VendorPayee }}" selected>{{ .Expense.VendorPayee }}</option>
+                        {{ end }}
+                        {{ range .Vendors }}
+                        <option value="{{ . }}" {{ if eq $.Expense.VendorPayee . }}selected{{ end }}>{{ . }}</option>
+                        {{ end }}
+                    </select>
+                </div>
+                {{ end }}
+                <div class="form-group" style="margin: 0;">
+                    <label style="font-size: 0.72rem;">Ref / Receipt #</label>
+                    <input type="text" name="reference_no" value="{{ .Expense.ReferenceNo }}" class="form-input">
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label style="font-size: 0.72rem;">Amount (₱)</label>
+                    <input type="number" name="amount" step="0.01" min="0.01" value="{{ printf "%.2f" .Expense.Amount }}" required class="form-input">
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label style="font-size: 0.72rem;">Payment Method</label>
+                    <select name="payment_method" class="form-input">
+                        {{ range .PaymentMethods }}
+                        <option value="{{ . }}" {{ if eq $.Expense.PaymentMethod . }}selected{{ end }}>{{ . }}</option>
+                        {{ end }}
+                    </select>
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label style="font-size: 0.72rem;">Status</label>
+                    <select name="status" class="form-input">
+                        <option value="Paid" {{ if eq .Expense.Status "Paid" }}selected{{ end }}>Paid</option>
+                        <option value="Pending" {{ if eq .Expense.Status "Pending" }}selected{{ end }}>Pending</option>
+                    </select>
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label style="font-size: 0.72rem;">Due Date</label>
+                    <input type="date" name="due_date" value="{{ if .Expense.DueDate }}{{ .Expense.DueDate.Format "2006-01-02" }}{{ end }}" class="form-input">
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label style="font-size: 0.72rem; display: inline-flex; align-items: center; gap: 0.35rem;">
+                        <input type="checkbox" name="is_recurring" value="true" {{ if .Expense.IsRecurring }}checked{{ end }}>
+                        Recurring
+                    </label>
+                    <select name="recurrence_interval" class="form-input">
+                        <option value="">None</option>
+                        <option value="Weekly" {{ if eq .Expense.RecurrenceInterval "Weekly" }}selected{{ end }}>Weekly</option>
+                        <option value="Monthly" {{ if eq .Expense.RecurrenceInterval "Monthly" }}selected{{ end }}>Monthly</option>
+                        <option value="Quarterly" {{ if eq .Expense.RecurrenceInterval "Quarterly" }}selected{{ end }}>Quarterly</option>
+                        <option value="Yearly" {{ if eq .Expense.RecurrenceInterval "Yearly" }}selected{{ end }}>Yearly</option>
+                    </select>
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label style="font-size: 0.72rem;">Notes</label>
+                    <input type="text" name="notes" value="{{ .Expense.Notes }}" class="form-input">
+                </div>
+                <div style="display: flex; gap: 0.4rem;">
+                    <button type="submit" class="btn btn-sm">Save</button>
+                    <button type="button" class="btn btn-secondary btn-sm"
+                            hx-get="/expenses/row/{{ .Expense.ID }}"
+                            hx-target="#expense-row-{{ .Expense.ID }}"
+                            hx-swap="outerHTML">Cancel</button>
+                </div>
+            </div>
+        </form>
+    </td>
+</tr>

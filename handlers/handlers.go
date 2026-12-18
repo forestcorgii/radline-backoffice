@@ -270,6 +270,14 @@ func (app *App) DashboardHandler(w http.ResponseWriter, r *http.Request) {
 		margin = (metrics.GrossProfit / metrics.TotalSales) * 100
 	}
 
+	var totalExpenses float64
+	_ = db.DB.Get(&totalExpenses, `
+		SELECT COALESCE(SUM(amount), 0.0)
+		FROM expenses
+		WHERE status = 'Paid' AND expense_date >= ? AND expense_date <= ?
+	`, startDate, endOfDay)
+	netProfit := metrics.GrossProfit - totalExpenses
+
 	// 4. Sales & Profit Monthly Trend
 	type MonthlyTrend struct {
 		Month  string  `db:"month"`
@@ -496,6 +504,8 @@ func (app *App) DashboardHandler(w http.ResponseWriter, r *http.Request) {
 		TotalSales        float64
 		TotalCosts        float64
 		GrossProfit       float64
+		TotalExpenses     float64
+		NetProfit         float64
 		Margin            float64
 		ChartBars         []ChartBar
 		TopProducts       []models.TopProduct
@@ -511,6 +521,8 @@ func (app *App) DashboardHandler(w http.ResponseWriter, r *http.Request) {
 		TotalSales:        metrics.TotalSales,
 		TotalCosts:        metrics.TotalCosts,
 		GrossProfit:       metrics.GrossProfit,
+		TotalExpenses:     totalExpenses,
+		NetProfit:         netProfit,
 		Margin:            margin,
 		ChartBars:         chartBars,
 		TopProducts:       topProducts,
@@ -560,6 +572,7 @@ func DefaultDashboardCards() []models.DashboardCardConfig {
 		{ID: "card-kpi-sales", Width: "quarter", Height: "small"},
 		{ID: "card-kpi-costs", Width: "quarter", Height: "small"},
 		{ID: "card-kpi-profit", Width: "quarter", Height: "small"},
+		{ID: "card-kpi-expenses", Width: "quarter", Height: "small"},
 		{ID: "card-kpi-margin", Width: "quarter", Height: "small"},
 		{ID: "card-trends", Width: "full", Height: "medium"},
 		{ID: "card-top-products", Width: "half", Height: "medium"},

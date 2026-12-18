@@ -1,0 +1,86 @@
+<tr id="expense-row-{{ .ID }}">
+    <td style="white-space: nowrap; font-size: 0.8125rem;">
+        {{ .ExpenseDate.Format "2006-01-02" }}
+    </td>
+    <td>
+        <span class="badge badge-secondary">{{ .Category }}</span>
+    </td>
+    <td>
+        {{ if .IsPayroll }}
+            <div style="font-weight: 600; color: var(--text-main);">{{ .EmployeeName }}</div>
+            {{ if .PayPeriod }}
+            <div style="font-size: 0.75rem; color: var(--text-muted);">Period: {{ .PayPeriod }}</div>
+            {{ end }}
+        {{ else }}
+            <div style="font-weight: 600; color: var(--text-main);">{{ .Description }}</div>
+        {{ end }}
+        {{ if .Notes }}
+        <div style="font-size: 0.72rem; color: var(--text-muted);">{{ .Notes }}</div>
+        {{ end }}
+    </td>
+    <td style="font-size: 0.8125rem;">
+        {{ if .VendorPayee }}{{ .VendorPayee }}{{ else }}<span style="color: var(--text-muted);">—</span>{{ end }}
+    </td>
+    <td style="font-family: monospace; font-size: 0.78rem;">
+        {{ if .ReferenceNo }}{{ .ReferenceNo }}{{ else }}<span style="color: var(--text-muted);">—</span>{{ end }}
+    </td>
+    <td style="font-size: 0.8125rem;">
+        {{ .PaymentMethod }}
+    </td>
+    <td class="num" style="font-weight: 600;">
+        ₱{{ money .Amount }}
+    </td>
+    <td>
+        {{ if eq .Status "Paid" }}
+            <span class="badge badge-success">Paid</span>
+        {{ else }}
+            <span class="badge badge-warning">Pending</span>
+        {{ end }}
+    </td>
+    <td style="font-size: 0.75rem;">
+        {{ if .IsRecurring }}
+            <span class="badge badge-primary">↻ {{ .RecurrenceInterval }}</span>
+            {{ if .NextDueDate }}
+                <div style="color: var(--text-muted); margin-top: 2px;">Next: {{ .NextDueDate.Format "2006-01-02" }}</div>
+            {{ end }}
+        {{ else if .DueDate }}
+            <div style="color: var(--text-muted);">Due: {{ .DueDate.Format "2006-01-02" }}</div>
+        {{ end }}
+        {{ if .ReminderID }}
+            <a href="/calendar" hx-get="/calendar" hx-target="#main-content" hx-push-url="true" style="font-size: 0.7rem; color: var(--primary-color); text-decoration: none;">
+                📅 Calendar
+            </a>
+        {{ else if and (not .IsRecurring) (not .DueDate) }}
+            <span style="color: var(--text-muted);">—</span>
+        {{ end }}
+    </td>
+    <td style="text-align: center; white-space: nowrap;">
+        {{ if eq .Status "Pending" }}
+        <button class="btn btn-sm"
+                hx-post="/expenses/mark-paid/{{ .ID }}"
+                hx-target="closest tr"
+                hx-swap="outerHTML"
+                title="Mark as Paid"
+                style="padding: 0.25rem 0.5rem; font-size: 0.75rem;">
+            ✓ Paid
+        </button>
+        {{ end }}
+        <button class="btn btn-secondary btn-sm"
+                hx-get="/expenses/edit/{{ .ID }}"
+                hx-target="closest tr"
+                hx-swap="outerHTML"
+                title="Edit Expense"
+                style="padding: 0.25rem 0.5rem; font-size: 0.75rem;">
+            ✏️
+        </button>
+        <button class="btn btn-danger btn-sm"
+                hx-delete="/expenses/delete/{{ .ID }}"
+                hx-confirm="Delete this expense record?"
+                hx-target="closest tr"
+                hx-swap="outerHTML swap:300ms"
+                title="Delete Expense"
+                style="padding: 0.25rem 0.5rem; font-size: 0.75rem;">
+            🗑️
+        </button>
+    </td>
+</tr>

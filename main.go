@@ -198,6 +198,16 @@ func main() {
 	mux.HandleFunc("GET /sales/item-defaults", app.RequirePermission(domain.PermSalesView, app.SaleItemDefaultsJSONHandler))
 	mux.HandleFunc("GET /sales/receipt/{id}", app.RequirePermission(domain.PermSalesView, app.SaleReceiptModalHandler))
 
+	// Expenses & Payrolls Routing
+	mux.HandleFunc("GET /expenses", app.RequirePermission(domain.PermExpensesView, app.ExpensesHandler))
+	mux.HandleFunc("GET /expenses/payrolls", app.RequirePermission(domain.PermExpensesView, app.PayrollsHandler))
+	mux.HandleFunc("POST /expenses/add", app.RequirePermission(domain.PermExpensesCreate, app.AddExpenseHandler))
+	mux.HandleFunc("GET /expenses/edit/{id}", app.RequirePermission(domain.PermExpensesEdit, app.EditExpenseFormHandler))
+	mux.HandleFunc("POST /expenses/edit/{id}", app.RequirePermission(domain.PermExpensesEdit, app.UpdateExpenseHandler))
+	mux.HandleFunc("POST /expenses/mark-paid/{id}", app.RequirePermission(domain.PermExpensesEdit, app.MarkExpensePaidHandler))
+	mux.HandleFunc("GET /expenses/row/{id}", app.RequirePermission(domain.PermExpensesView, app.ExpenseRowHandler))
+	mux.HandleFunc("DELETE /expenses/delete/{id}", app.RequirePermission(domain.PermExpensesDelete, app.DeleteExpenseHandler))
+
 	// Reports Routing
 	mux.HandleFunc("GET /reports/sales-overview", app.RequirePermission(domain.PermSalesView, app.SalesOverviewReportHandler))
 	mux.HandleFunc("GET /reports/sales-overview/export", app.RequirePermission(domain.PermSalesView, app.ExportSalesOverviewHandler))
@@ -213,6 +223,7 @@ func main() {
 	mux.HandleFunc("GET /settings/system", app.RequirePermission(domain.PermSettingsView, app.SystemSettingsHandler))
 	mux.HandleFunc("POST /settings/company", app.RequirePermission(domain.PermSettingsEdit, app.SaveCompanyDetailsHandler))
 	mux.HandleFunc("POST /settings/receipts", app.RequirePermission(domain.PermSettingsEdit, app.SaveReceiptSettingsHandler))
+	mux.HandleFunc("POST /settings/expense-vendors", app.RequirePermission(domain.PermSettingsEdit, app.SaveExpenseVendorsHandler))
 	mux.HandleFunc("GET /uom-settings", app.RequirePermission(domain.PermSettingsView, app.UomSettingsHandler))
 	mux.HandleFunc("GET /uom-settings/new", app.RequirePermission(domain.PermSettingsEdit, app.NewUomSettingPageHandler))
 	mux.HandleFunc("POST /uom-settings/add", app.RequirePermission(domain.PermSettingsEdit, app.AddUomSettingHandler))
@@ -309,7 +320,7 @@ func parseTemplates() map[string]*template.Template {
 	pages := []string{
 		"dashboard.html", "brands.html", "categories.html", "items.html", "customers.html", "suppliers.html", "uom_settings.html", "uoms.html",
 		"inventory.html", "stock_receiving.html", "stock_adjustments.html",
-		"sales.html", "monthly_inventory.html", "receiving_logs.html", "adjustment_logs.html",
+		"sales.html", "expenses.html", "payrolls.html", "monthly_inventory.html", "receiving_logs.html", "adjustment_logs.html",
 		"brand_new.html", "category_new.html", "item_new.html", "sales_new.html",
 		"import.html", "settings.html", "settings_new.html", "uom_settings_new.html",
 		"roles.html", "users.html", "activity_logs.html", "system_settings.html",
@@ -348,6 +359,8 @@ func parseTemplates() map[string]*template.Template {
 			files = append(files, "templates/adjustment_rows.html", "templates/item_select.html", "templates/adjustment_item_row.html", "templates/adjust_stock_form.html")
 		} else if page == "sales.html" {
 			files = append(files, "templates/sales_rows.html", "templates/sales_receipt_rows.html", "templates/sale_item_row.html", "templates/sales_results.html", "templates/item_select.html", "templates/uom_select.html", "templates/sale_row.html", "templates/sale_edit_row.html")
+		} else if page == "expenses.html" || page == "payrolls.html" {
+			files = append(files, "templates/expenses_results.html", "templates/expense_rows.html", "templates/expense_row.html", "templates/expense_edit_row.html")
 		} else if page == "item_new.html" {
 			files = append(files, "templates/brand_select.html", "templates/category_select.html", "templates/uom_select.html")
 		} else if page == "sales_new.html" {
@@ -401,6 +414,7 @@ func parseTemplates() map[string]*template.Template {
 		"uom_setting_row.html", "uom_setting_rows.html", "uom_setting_edit_row.html", "uom_settings_results.html",
 		"uom_row.html", "uom_rows.html", "uoms_results.html", "uom_select.html",
 		"sale_row.html", "sale_edit_row.html", "sale_receipt_modal.html",
+		"expense_row.html", "expense_rows.html", "expense_edit_row.html", "expenses_results.html",
 		"activity_logs_results.html",
 		"dashboard_trends.html", "dashboard_top_products.html",
 		"report_sales_overview_results.html", "report_sales_line_items_results.html", "report_sales_receipts_results.html", "report_cost_anomaly_results.html",
@@ -448,6 +462,10 @@ func parseTemplates() map[string]*template.Template {
 			files = append(files, "templates/supplier_row.html")
 		} else if frag == "suppliers_results.html" {
 			files = append(files, "templates/supplier_row.html", "templates/supplier_rows.html")
+		} else if frag == "expense_rows.html" {
+			files = append(files, "templates/expense_row.html")
+		} else if frag == "expenses_results.html" {
+			files = append(files, "templates/expense_row.html", "templates/expense_rows.html")
 		} else if frag == "report_sales_overview_results.html" || frag == "report_sales_line_items_results.html" || frag == "report_sales_receipts_results.html" || frag == "report_cost_anomaly_results.html" {
 			files = append(files, "templates/report_active_filters.html")
 		}

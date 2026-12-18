@@ -16,8 +16,8 @@ import (
 
 func TestDefaultDashboardCards(t *testing.T) {
 	cards := DefaultDashboardCards()
-	if len(cards) != 9 {
-		t.Fatalf("Expected 9 default cards, got %d", len(cards))
+	if len(cards) != 10 {
+		t.Fatalf("Expected 10 default cards, got %d", len(cards))
 	}
 
 	expectedIDs := []string{
@@ -25,6 +25,7 @@ func TestDefaultDashboardCards(t *testing.T) {
 		"card-kpi-sales",
 		"card-kpi-costs",
 		"card-kpi-profit",
+		"card-kpi-expenses",
 		"card-kpi-margin",
 		"card-trends",
 		"card-top-products",
@@ -45,8 +46,8 @@ func TestGetUserDashboardCards(t *testing.T) {
 
 	// Case 1: user with no preference returns default layout
 	cards := app.GetUserDashboardCards(999)
-	if len(cards) != 9 {
-		t.Fatalf("Expected 9 cards, got %d", len(cards))
+	if len(cards) != 10 {
+		t.Fatalf("Expected 10 cards, got %d", len(cards))
 	}
 
 	// Case 2: user with custom preference (use seeded user ID 1 = admin)
@@ -61,8 +62,8 @@ func TestGetUserDashboardCards(t *testing.T) {
 	}
 
 	customCards := app.GetUserDashboardCards(1)
-	if len(customCards) != 9 {
-		t.Fatalf("Expected 9 total cards (with missing cards appended), got %d", len(customCards))
+	if len(customCards) != 10 {
+		t.Fatalf("Expected 10 total cards (with missing cards appended), got %d", len(customCards))
 	}
 	if customCards[0].ID != "card-trends" || customCards[0].Width != "half" || customCards[0].Height != "large" {
 		t.Errorf("Expected first card to be card-trends (half, large), got %+v", customCards[0])

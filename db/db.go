@@ -205,6 +205,9 @@ func InitDB(datasource string) error {
 		if err := EnsureRemindersTable(); err != nil {
 			return err
 		}
+		if err := EnsureExpensesTable(); err != nil {
+			return err
+		}
 		if err := EnsureCustomersTable(); err != nil {
 			return err
 		}
@@ -730,6 +733,33 @@ func createSchemaSQLite() error {
 	CREATE INDEX IF NOT EXISTS idx_reminders_due_date ON reminders(due_date);
 	CREATE INDEX IF NOT EXISTS idx_reminders_status ON reminders(status);
 
+	CREATE TABLE IF NOT EXISTS expenses (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		expense_date DATETIME NOT NULL,
+		due_date DATETIME,
+		category TEXT NOT NULL DEFAULT 'Misc',
+		description TEXT NOT NULL DEFAULT '',
+		vendor_payee TEXT NOT NULL DEFAULT '',
+		reference_no TEXT NOT NULL DEFAULT '',
+		amount REAL NOT NULL DEFAULT 0.0,
+		payment_method TEXT NOT NULL DEFAULT 'Cash',
+		status TEXT NOT NULL DEFAULT 'Paid',
+		is_recurring INTEGER NOT NULL DEFAULT 0,
+		recurrence_interval TEXT NOT NULL DEFAULT '',
+		next_due_date DATETIME,
+		is_payroll INTEGER NOT NULL DEFAULT 0,
+		employee_name TEXT NOT NULL DEFAULT '',
+		pay_period TEXT NOT NULL DEFAULT '',
+		notes TEXT NOT NULL DEFAULT '',
+		reminder_id INTEGER REFERENCES reminders(id) ON DELETE SET NULL,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date);
+	CREATE INDEX IF NOT EXISTS idx_expenses_due_date ON expenses(due_date);
+	CREATE INDEX IF NOT EXISTS idx_expenses_status ON expenses(status);
+	CREATE INDEX IF NOT EXISTS idx_expenses_is_payroll ON expenses(is_payroll);
+	CREATE INDEX IF NOT EXISTS idx_expenses_reminder_id ON expenses(reminder_id);
+
 	CREATE TABLE IF NOT EXISTS purchase_orders (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		po_no TEXT NOT NULL UNIQUE,
@@ -1012,6 +1042,33 @@ func createSchemaPostgres() error {
 	CREATE INDEX IF NOT EXISTS idx_reminders_due_date ON reminders(due_date);
 	CREATE INDEX IF NOT EXISTS idx_reminders_status ON reminders(status);
 
+	CREATE TABLE IF NOT EXISTS expenses (
+		id SERIAL PRIMARY KEY,
+		expense_date TIMESTAMPTZ NOT NULL,
+		due_date TIMESTAMPTZ,
+		category TEXT NOT NULL DEFAULT 'Misc',
+		description TEXT NOT NULL DEFAULT '',
+		vendor_payee TEXT NOT NULL DEFAULT '',
+		reference_no TEXT NOT NULL DEFAULT '',
+		amount DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+		payment_method TEXT NOT NULL DEFAULT 'Cash',
+		status TEXT NOT NULL DEFAULT 'Paid',
+		is_recurring BOOLEAN NOT NULL DEFAULT FALSE,
+		recurrence_interval TEXT NOT NULL DEFAULT '',
+		next_due_date TIMESTAMPTZ,
+		is_payroll BOOLEAN NOT NULL DEFAULT FALSE,
+		employee_name TEXT NOT NULL DEFAULT '',
+		pay_period TEXT NOT NULL DEFAULT '',
+		notes TEXT NOT NULL DEFAULT '',
+		reminder_id INTEGER REFERENCES reminders(id) ON DELETE SET NULL,
+		created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date);
+	CREATE INDEX IF NOT EXISTS idx_expenses_due_date ON expenses(due_date);
+	CREATE INDEX IF NOT EXISTS idx_expenses_status ON expenses(status);
+	CREATE INDEX IF NOT EXISTS idx_expenses_is_payroll ON expenses(is_payroll);
+	CREATE INDEX IF NOT EXISTS idx_expenses_reminder_id ON expenses(reminder_id);
+
 	CREATE TABLE IF NOT EXISTS purchase_orders (
 		id SERIAL PRIMARY KEY,
 		po_no TEXT NOT NULL UNIQUE,
@@ -1211,6 +1268,73 @@ func EnsureRemindersTable() error {
 	_, _ = DB.Exec("CREATE INDEX IF NOT EXISTS idx_items_category_id ON items(category_id);")
 
 	return nil
+}
+
+// EnsureExpensesTable guarantees the expenses table and indexes exist
+func EnsureExpensesTable() error {
+	if DB == nil {
+		return nil
+	}
+	if DB.IsPostgres() {
+		_, err := DB.Exec(`
+			CREATE TABLE IF NOT EXISTS expenses (
+				id SERIAL PRIMARY KEY,
+				expense_date TIMESTAMPTZ NOT NULL,
+				due_date TIMESTAMPTZ,
+				category TEXT NOT NULL DEFAULT 'Misc',
+				description TEXT NOT NULL DEFAULT '',
+				vendor_payee TEXT NOT NULL DEFAULT '',
+				reference_no TEXT NOT NULL DEFAULT '',
+				amount DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+				payment_method TEXT NOT NULL DEFAULT 'Cash',
+				status TEXT NOT NULL DEFAULT 'Paid',
+				is_recurring BOOLEAN NOT NULL DEFAULT FALSE,
+				recurrence_interval TEXT NOT NULL DEFAULT '',
+				next_due_date TIMESTAMPTZ,
+				is_payroll BOOLEAN NOT NULL DEFAULT FALSE,
+				employee_name TEXT NOT NULL DEFAULT '',
+				pay_period TEXT NOT NULL DEFAULT '',
+				notes TEXT NOT NULL DEFAULT '',
+				reminder_id INTEGER REFERENCES reminders(id) ON DELETE SET NULL,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+			);
+			CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date);
+			CREATE INDEX IF NOT EXISTS idx_expenses_due_date ON expenses(due_date);
+			CREATE INDEX IF NOT EXISTS idx_expenses_status ON expenses(status);
+			CREATE INDEX IF NOT EXISTS idx_expenses_is_payroll ON expenses(is_payroll);
+			CREATE INDEX IF NOT EXISTS idx_expenses_reminder_id ON expenses(reminder_id);
+		`)
+		return err
+	}
+	_, err := DB.Exec(`
+		CREATE TABLE IF NOT EXISTS expenses (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			expense_date DATETIME NOT NULL,
+			due_date DATETIME,
+			category TEXT NOT NULL DEFAULT 'Misc',
+			description TEXT NOT NULL DEFAULT '',
+			vendor_payee TEXT NOT NULL DEFAULT '',
+			reference_no TEXT NOT NULL DEFAULT '',
+			amount REAL NOT NULL DEFAULT 0.0,
+			payment_method TEXT NOT NULL DEFAULT 'Cash',
+			status TEXT NOT NULL DEFAULT 'Paid',
+			is_recurring INTEGER NOT NULL DEFAULT 0,
+			recurrence_interval TEXT NOT NULL DEFAULT '',
+			next_due_date DATETIME,
+			is_payroll INTEGER NOT NULL DEFAULT 0,
+			employee_name TEXT NOT NULL DEFAULT '',
+			pay_period TEXT NOT NULL DEFAULT '',
+			notes TEXT NOT NULL DEFAULT '',
+			reminder_id INTEGER REFERENCES reminders(id) ON DELETE SET NULL,
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date);
+		CREATE INDEX IF NOT EXISTS idx_expenses_due_date ON expenses(due_date);
+		CREATE INDEX IF NOT EXISTS idx_expenses_status ON expenses(status);
+		CREATE INDEX IF NOT EXISTS idx_expenses_is_payroll ON expenses(is_payroll);
+		CREATE INDEX IF NOT EXISTS idx_expenses_reminder_id ON expenses(reminder_id);
+	`)
+	return err
 }
 
 // EnsureCustomersTable guarantees the customers table and indexes exist

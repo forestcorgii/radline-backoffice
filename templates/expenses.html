@@ -1,0 +1,213 @@
+{{ define "expenses.html" }}
+{{ template "base.html" . }}
+{{ end }}
+
+{{ define "content" }}
+<div class="header-bar">
+    <div>
+        <h2 style="margin: 0;">Expenses</h2>
+        <div style="font-size: 0.8125rem; color: var(--text-muted); margin-top: 0.25rem;">
+            Track operating bills, vendor payments, recurring costs, and calendar-synced due dates
+        </div>
+    </div>
+    <div style="display: flex; gap: 0.5rem; align-items: center;">
+        <a href="/expenses/payrolls" hx-get="/expenses/payrolls" hx-target="#main-content" hx-push-url="true" class="btn btn-secondary" style="font-size: 0.8125rem;">
+            Payrolls &rarr;
+        </a>
+        <button type="button" class="btn" onclick="window.toggleAddExpenseForm()" style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.8125rem;">
+            + Add Expense
+        </button>
+    </div>
+</div>
+
+<!-- Add Expense Form Card (hidden by default) -->
+<div class="card mb-4" id="add-expense-card" style="display: none;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.75rem;">
+        <h3 style="font-size: 1.05rem; font-weight: 600; margin: 0;">Record New Expense</h3>
+        <button type="button" class="btn btn-secondary" onclick="window.toggleAddExpenseForm()" style="padding: 0.35rem 0.75rem; font-size: 0.8125rem;">
+            ✕ Close
+        </button>
+    </div>
+    <form hx-post="/expenses/add" hx-swap="none" hx-on::after-request="if(event.detail.successful && event.detail.elt === this) { this.reset(); window.syncExpenseRecurrenceFields(); window.toggleAddExpenseForm(); }">
+        <input type="hidden" name="is_payroll" value="false">
+        <div class="grid grid-cols-3" style="gap: 0.85rem;">
+            <div class="form-group">
+                <label for="exp_date">Expense Date <span style="color: var(--danger-color, #ef4444);">*</span></label>
+                <input type="date" id="exp_date" name="expense_date" value="{{ .TodayStr }}" required class="form-input">
+            </div>
+            <div class="form-group">
+                <label for="exp_category">Category <span style="color: var(--danger-color, #ef4444);">*</span></label>
+                <select id="exp_category" name="category" required class="form-input">
+                    {{ range .Categories }}
+                        {{ if ne . "Payroll" }}
+                        <option value="{{ . }}">{{ . }}</option>
+                        {{ end }}
+                    {{ end }}
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="exp_amount">Amount (₱) <span style="color: var(--danger-color, #ef4444);">*</span></label>
+                <input type="number" id="exp_amount" name="amount" step="0.01" min="0.01" required class="form-input" placeholder="0.00">
+            </div>
+            <div class="form-group" style="grid-column: span 2;">
+                <label for="exp_desc">Description <span style="color: var(--danger-color, #ef4444);">*</span></label>
+                <input type="text" id="exp_desc" name="description" required class="form-input" placeholder="e.g. Monthly Electricity Bill, Office Supplies">
+            </div>
+            <div class="form-group">
+                <label for="exp_vendor">Vendor / Payee</label>
+                <select id="exp_vendor" name="vendor_payee" class="form-input">
+                    <option value="">-- Select Vendor / Payee --</option>
+                    {{ range .Vendors }}
+                    <option value="{{ . }}">{{ . }}</option>
+                    {{ end }}
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="exp_ref">Reference / Receipt #</label>
+                <input type="text" id="exp_ref" name="reference_no" class="form-input" placeholder="OR / SI / Ref #">
+            </div>
+            <div class="form-group">
+                <label for="exp_method">Payment Method</label>
+                <select id="exp_method" name="payment_method" class="form-input">
+                    {{ range .PaymentMethods }}
+                    <option value="{{ . }}">{{ . }}</option>
+                    {{ end }}
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="exp_status">Status</label>
+                <select id="exp_status" name="status" class="form-input" onchange="window.syncExpenseRecurrenceFields()">
+                    <option value="Paid">Paid</option>
+                    <option value="Pending">Pending (Unsettled)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="exp_due_date">Due Date <span style="font-size: 0.72rem; color: var(--text-muted); font-weight: normal;">(Syncs Pending to Calendar)</span></label>
+                <input type="date" id="exp_due_date" name="due_date" class="form-input">
+            </div>
+            <div class="form-group" style="display: flex; flex-direction: column; justify-content: flex-end;">
+                <label style="display: inline-flex; align-items: center; gap: 0.45rem; cursor: pointer; margin-bottom: 0.45rem;">
+                    <input type="checkbox" id="exp_is_recurring" name="is_recurring" value="true" onchange="window.syncExpenseRecurrenceFields()">
+                    <span>Recurring Expense (Calendar Sync)</span>
+                </label>
+            </div>
+            <div class="form-group" id="exp_recurrence_group" style="display: none;">
+                <label for="exp_recurrence_interval">Recurrence Interval</label>
+                <select id="exp_recurrence_interval" name="recurrence_interval" class="form-input">
+                    <option value="Monthly">Monthly</option>
+                    <option value="Weekly">Weekly</option>
+                    <option value="Quarterly">Quarterly</option>
+                    <option value="Yearly">Yearly</option>
+                </select>
+            </div>
+            <div class="form-group" style="grid-column: span 3;">
+                <label for="exp_notes">Notes</label>
+                <input type="text" id="exp_notes" name="notes" class="form-input" placeholder="Optional remarks...">
+            </div>
+        </div>
+        <div style="display: flex; gap: 0.5rem;" class="mt-4">
+            <button type="submit" class="btn">Save Expense</button>
+            <button type="button" onclick="window.toggleAddExpenseForm()" class="btn btn-secondary">Cancel</button>
+        </div>
+    </form>
+</div>
+
+<!-- Expenses List Card -->
+<div class="card">
+    <form id="expenses-filter-form" style="display: contents;" onsubmit="return false;" hx-indicator="#expenses-loading-indicator">
+        <div class="search-filter-bar">
+            <div class="listview-search-row">
+                <div class="flex-grow" data-filter="search">
+                    <div class="listview-search-wrap">
+                        <span class="listview-search-icon">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                        </span>
+                        <input type="text" name="search" value="{{ .Filter.Search }}" placeholder="Search description, vendor/payee, or reference #..."
+                               hx-get="/expenses"
+                               hx-trigger="keyup changed delay:300ms, search"
+                               hx-target="#expenses-results"
+                               hx-include="#expenses-filter-form"
+                               class="form-input">
+                        <button type="button" class="listview-search-clear" onclick="clearListSearch(this)" title="Clear search">&times;</button>
+                    </div>
+                </div>
+                <button type="button" class="btn btn-secondary mobile-filter-toggle-btn" onclick="toggleMobileFilters(this)" aria-expanded="false">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                    <span>Filters</span>
+                    <span class="filter-active-badge" data-count="0"></span>
+                </button>
+            </div>
+            <div class="filter-collapsible-group">
+                <div class="filter-item" data-filter="category">
+                    <select name="category" class="form-input" title="Category"
+                            hx-get="/expenses" hx-trigger="change" hx-target="#expenses-results" hx-include="#expenses-filter-form">
+                        <option value="All">All Categories</option>
+                        {{ range .Categories }}
+                            {{ if ne . "Payroll" }}
+                            <option value="{{ . }}" {{ if eq $.Filter.Category . }}selected{{ end }}>{{ . }}</option>
+                            {{ end }}
+                        {{ end }}
+                    </select>
+                </div>
+                <div class="filter-item" data-filter="status">
+                    <select name="status" class="form-input" title="Status"
+                            hx-get="/expenses" hx-trigger="change" hx-target="#expenses-results" hx-include="#expenses-filter-form">
+                        <option value="All">All Statuses</option>
+                        <option value="Paid" {{ if eq .Filter.Status "Paid" }}selected{{ end }}>Paid</option>
+                        <option value="Pending" {{ if eq .Filter.Status "Pending" }}selected{{ end }}>Pending</option>
+                    </select>
+                </div>
+                <div class="filter-item" data-filter="recurring">
+                    <select name="recurring" class="form-input" title="Frequency"
+                            hx-get="/expenses" hx-trigger="change" hx-target="#expenses-results" hx-include="#expenses-filter-form">
+                        <option value="">All Frequencies</option>
+                        <option value="yes" {{ if eq .Filter.Recurring "yes" }}selected{{ end }}>Recurring Only</option>
+                        <option value="no" {{ if eq .Filter.Recurring "no" }}selected{{ end }}>One-Time Only</option>
+                    </select>
+                </div>
+                <div class="filter-item filter-limit" data-filter="limit">
+                    <select name="limit" class="form-input" title="Rows per page"
+                            hx-get="/expenses" hx-trigger="change" hx-target="#expenses-results" hx-include="#expenses-filter-form">
+                        <option value="50" {{ if eq .Filter.Limit 50 }}selected{{ end }}>50 rows</option>
+                        <option value="100" {{ if eq .Filter.Limit 100 }}selected{{ end }}>100 rows</option>
+                        <option value="250" {{ if eq .Filter.Limit 250 }}selected{{ end }}>250 rows</option>
+                    </select>
+                </div>
+                <span id="expenses-loading-indicator" class="htmx-indicator" style="font-size: 0.75rem; color: var(--text-muted);">Loading...</span>
+                <div class="filter-collapsible-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="clearMobileFilters(this)">Clear Filters</button>
+                </div>
+            </div>
+        </div>
+    </form>
+
+    <div id="expenses-results"
+         hx-get="/expenses"
+         hx-trigger="refreshExpenses from:body"
+         hx-include="#expenses-filter-form"
+         hx-swap="innerHTML">
+        {{ template "expenses_results.html" . }}
+    </div>
+</div>
+
+<script>
+window.toggleAddExpenseForm = function() {
+    var card = document.getElementById('add-expense-card');
+    if (!card) return;
+    if (card.style.display === 'none' || getComputedStyle(card).display === 'none') {
+        card.style.display = 'block';
+        card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else {
+        card.style.display = 'none';
+    }
+};
+
+window.syncExpenseRecurrenceFields = function() {
+    var cb = document.getElementById('exp_is_recurring');
+    var grp = document.getElementById('exp_recurrence_group');
+    if (cb && grp) {
+        grp.style.display = cb.checked ? 'block' : 'none';
+    }
+};
+</script>
+{{ end }}

@@ -194,6 +194,8 @@ const QUICK_ACTION_TARGETS = {
     'add-customer': { url: '/customers', cardId: 'add-customer-card', toggleFn: 'toggleAddCustomerForm' },
     'add-supplier': { url: '/suppliers', cardId: 'add-supplier-card', toggleFn: 'toggleAddSupplierForm' },
     'record-sale': { url: '/sales', cardId: 'encode-sales-card', toggleFn: 'toggleEncodeSalesForm' },
+    'add-expense': { url: '/expenses', cardId: 'add-expense-card', toggleFn: 'toggleAddExpenseForm' },
+    'add-payroll': { url: '/expenses/payrolls', cardId: 'add-payroll-card', toggleFn: 'toggleAddPayrollForm' },
     'add-goal': { url: '/goals', modalId: 'add-goal-modal' },
     'add-reminder': { url: '/calendar?action=new', modalId: 'add-reminder-modal' },
     'add-user': { url: '/settings/users', modalId: 'add-user-modal' },
@@ -258,6 +260,7 @@ function updateDynamicQuickMenu() {
     const isUsers = path.startsWith("/settings/users");
     const isRoles = path.startsWith("/settings/roles");
     const isSales = path === "/sales" || path.startsWith("/sales/");
+    const isExpenses = path === "/expenses" || path.startsWith("/expenses/");
     const isGoals = path === "/goals" || path.startsWith("/goals/");
     const isCalendar = path === "/calendar" || path.startsWith("/calendar/") ||
         path === "/reminders" || path.startsWith("/reminders/");
@@ -366,6 +369,32 @@ function updateDynamicQuickMenu() {
                 <div class="quick-create-item-text">
                     <span class="quick-create-item-name">+ Record Sale</span>
                     <span class="quick-create-item-desc">Customer invoice / receipt</span>
+                </div>
+            </a>
+        `;
+    } else if (isExpenses) {
+        menu.classList.add("dynamic-mode");
+        defaultGrid.style.display = "none";
+        dynamicList.style.display = "flex";
+        if (mobileBtn) mobileBtn.textContent = "+ Expense";
+        if (titleEl) titleEl.innerHTML = `<svg viewBox="0 0 24 24" width="13" height="13" stroke="hsl(217 91% 53%)" stroke-width="2.5" fill="none"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg> Expense Actions`;
+        dynamicList.innerHTML = `
+            <a href="/expenses" onclick="handleQuickAction('add-expense', '/expenses', event)" class="quick-create-item">
+                <div class="quick-create-item-icon receiving-color">
+                    <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
+                </div>
+                <div class="quick-create-item-text">
+                    <span class="quick-create-item-name">+ New Expense</span>
+                    <span class="quick-create-item-desc">Record operating bill</span>
+                </div>
+            </a>
+            <a href="/expenses/payrolls" onclick="handleQuickAction('add-payroll', '/expenses/payrolls', event)" class="quick-create-item">
+                <div class="quick-create-item-icon receiving-color">
+                    <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle></svg>
+                </div>
+                <div class="quick-create-item-text">
+                    <span class="quick-create-item-name">+ New Payroll</span>
+                    <span class="quick-create-item-desc">Record employee salary</span>
                 </div>
             </a>
         `;

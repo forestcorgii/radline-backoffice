@@ -1,0 +1,32 @@
+<div class="listview-summary-bar" style="display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+    <div class="listview-summary-count">
+        <span>Showing <strong>{{ len .Expenses }}</strong> of <strong>{{ .Summary.TotalCount }}</strong> {{ if .IsPayrollPage }}payroll records{{ else }}expenses{{ end }}</span>
+    </div>
+    <div style="display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.8125rem;">
+        <span class="badge badge-success">Paid: ₱{{ money .Summary.TotalPaid }}</span>
+        <span class="badge badge-warning">Pending: ₱{{ money .Summary.TotalPending }}</span>
+        <span class="badge badge-primary">Recurring: {{ .Summary.RecurringCount }}</span>
+    </div>
+</div>
+
+<div class="table-container">
+    <table class="table-scroll-md resizable-table expenses-table" id="expenses-table">
+        <thead>
+            <tr>
+                <th data-col="date" style="width: 110px;">Date</th>
+                <th data-col="category" style="width: 125px;">Category</th>
+                <th data-col="description" style="min-width: 200px;">{{ if .IsPayrollPage }}Employee & Pay Period{{ else }}Description{{ end }}</th>
+                <th data-col="payee" style="min-width: 140px;">Vendor / Payee</th>
+                <th data-col="ref" style="width: 115px;">Ref / Receipt #</th>
+                <th data-col="method" style="width: 125px;">Method</th>
+                <th class="num" data-col="amount" style="width: 120px;">Amount</th>
+                <th data-col="status" style="width: 110px;">Status</th>
+                <th data-col="schedule" style="width: 150px;">Calendar / Recurrence</th>
+                <th data-col="actions" style="width: 165px; text-align: center;">Actions</th>
+            </tr>
+        </thead>
+        <tbody id="expenses-tbody">
+            {{ template "expense_rows.html" .Expenses }}
+        </tbody>
+    </table>
+</div>

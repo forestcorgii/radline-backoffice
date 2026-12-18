@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -177,11 +178,13 @@ func upsertSystemSettings(entries []systemSettingEntry) error {
 // SystemSettingsHandler renders system configurations
 func (app *App) SystemSettingsHandler(w http.ResponseWriter, r *http.Request) {
 	data := struct {
-		Company  domain.CompanyDetails
-		Receipts domain.ReceiptNumberSettings
+		Company            domain.CompanyDetails
+		Receipts           domain.ReceiptNumberSettings
+		ExpenseVendorsText string
 	}{
-		Company:  getCompanyDetails(),
-		Receipts: getReceiptNumberSettings(),
+		Company:            getCompanyDetails(),
+		Receipts:           getReceiptNumberSettings(),
+		ExpenseVendorsText: strings.Join(getExpenseVendors(), "\n"),
 	}
 	app.RenderPage(w, r, "system_settings.html", data)
 }
@@ -486,5 +489,81 @@ func (app *App) DeleteUomSettingHandler(w http.ResponseWriter, r *http.Request) 
 	}
 
 	setHXTriggerToast(w, "success", "UOM setting deleted successfully!")
+	w.WriteHeader(http.StatusOK)
+}
+
+const expenseVendorsSettingKey = "expense_vendors"
+
+var defaultExpenseVendors = []string{
+	"Meralco",
+	"PLDT",
+	"Maynilad / Water District",
+	"Landlord / Rent",
+	"BIR / Government",
+	"SSS / PhilHealth / Pag-IBIG",
+	"Fuel / Logistics",
+	"Office Supplies",
+}
+
+func normalizeExpenseVendors(raw []string) []string {
+	seen := make(map[string]struct{}, len(raw))
+	out := make([]string, 0, len(raw))
+	for _, item := range raw {
+		trimmed := strings.TrimSpace(item)
+		if trimmed == "" {
+			continue
+		}
+		key := strings.ToLower(trimmed)
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, trimmed)
+	}
+	return out
+}
+
+func getExpenseVendors() []string {
+	raw := strings.TrimSpace(db.GetSystemSetting(expenseVendorsSettingKey))
+	if raw == "" {
+		out := make([]string, len(defaultExpenseVendors))
+		copy(out, defaultExpenseVendors)
+		return out
+	}
+	var parsed []string
+	if err := json.Unmarshal([]byte(raw), &parsed); err == nil {
+		return normalizeExpenseVendors(parsed)
+	}
+	return normalizeExpenseVendors(strings.Split(raw, "\n"))
+}
+
+// SaveExpenseVendorsHandler persists customizable Vendor / Payee dropdown options in system_settings.
+func (app *App) SaveExpenseVendorsHandler(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		setHXTriggerToast(w, "error", "Invalid form data.")
+		http.Error(w, "Invalid form data", http.StatusBadRequest)
+		return
+	}
+
+	rawText := strings.ReplaceAll(r.FormValue("expense_vendors"), "\r\n", "\n")
+	vendors := normalizeExpenseVendors(strings.Split(rawText, "\n"))
+
+	encoded, err := json.Marshal(vendors)
+	if err != nil {
+		log.Printf("SaveExpenseVendorsHandler marshal error: %v", err)
+		setHXTriggerToast(w, "error", "Failed to save vendors.")
+		http.Error(w, "Failed to save vendors", http.StatusInternalServerError)
+		return
+	}
+
+	if err := db.SetSystemSetting(expenseVendorsSettingKey, string(encoded)); err != nil {
+		log.Printf("SaveExpenseVendorsHandler save error: %v", err)
+		setHXTriggerToast(w, "error", "Failed to save vendors.")
+		http.Error(w, "Failed to save vendors", http.StatusInternalServerError)
+		return
+	}
+
+	app.LogActivity(r, "UPDATE_SYSTEM_SETTINGS", "SystemSettings", "", fmt.Sprintf("Updated expense vendors/payees (%d items)", len(vendors)))
+	setHXTriggerToast(w, "success", "Expense vendors / payees saved!")
 	w.WriteHeader(http.StatusOK)
 }
