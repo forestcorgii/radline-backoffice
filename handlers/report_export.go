@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -484,14 +485,74 @@ func writeReceiptsXLSX(w http.ResponseWriter, filename string, company domain.Co
 
 // ---------- CSV Helpers ----------
 
-func writeCSVMetadata(cw *csv.Writer, company domain.CompanyDetails, title string, filters []domain.FilterSummaryEntry) {
-	_ = cw.Write([]string{company.Name + " - " + title})
-	_ = cw.Write([]string{"Generated", time.Now().Format("2006-01-02 15:04:05")})
-	_ = cw.Write([]string{"Applied Filters"})
-	for _, flt := range filters {
-		_ = cw.Write([]string{"Filter: " + flt.Label, flt.Value})
+func isFiniteNegativeNumber(s string) bool {
+	if len(s) < 2 || s[0] != '-' {
+		return false
 	}
-	_ = cw.Write([]string{})
+	hasDigit := false
+	hasDot := false
+	for i := 1; i < len(s); i++ {
+		c := s[i]
+		if c >= '0' && c <= '9' {
+			hasDigit = true
+		} else if c == '.' && !hasDot {
+			hasDot = true
+		} else {
+			return false
+		}
+	}
+	if !hasDigit {
+		return false
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	return err == nil && !math.IsNaN(v) && !math.IsInf(v, 0)
+}
+
+// sanitizeCSVCell neutralizes spreadsheet formula injection (CWE-1236) while
+// preserving legitimate finite negative numbers such as "-123.45".
+func sanitizeCSVCell(s string) string {
+	if s == "" {
+		return ""
+	}
+	if s[0] == '\t' || s[0] == '\r' {
+		return "'" + s
+	}
+	trimmed := strings.TrimLeft(s, " \t\r\n")
+	if trimmed == "" {
+		return s
+	}
+	switch trimmed[0] {
+	case '=', '+', '@':
+		return "'" + s
+	case '-':
+		if isFiniteNegativeNumber(s) {
+			return s
+		}
+		return "'" + s
+	}
+	return s
+}
+
+func writeCSVRow(cw *csv.Writer, cols []string) {
+	if len(cols) == 0 {
+		_ = cw.Write(cols)
+		return
+	}
+	sanitized := make([]string, len(cols))
+	for i, col := range cols {
+		sanitized[i] = sanitizeCSVCell(col)
+	}
+	_ = cw.Write(sanitized)
+}
+
+func writeCSVMetadata(cw *csv.Writer, company domain.CompanyDetails, title string, filters []domain.FilterSummaryEntry) {
+	writeCSVRow(cw, []string{company.Name + " - " + title})
+	writeCSVRow(cw, []string{"Generated", time.Now().Format("2006-01-02 15:04:05")})
+	writeCSVRow(cw, []string{"Applied Filters"})
+	for _, flt := range filters {
+		writeCSVRow(cw, []string{"Filter: " + flt.Label, flt.Value})
+	}
+	writeCSVRow(cw, []string{})
 }
 
 func startCSVWriter(w http.ResponseWriter, filename string) *csv.Writer {
@@ -509,40 +570,40 @@ func writeOverviewCSV(w http.ResponseWriter, filename string, company domain.Com
 	cw := startCSVWriter(w, filename)
 	writeCSVMetadata(cw, company, title, filters)
 
-	_ = cw.Write([]string{"Executive Summary"})
-	_ = cw.Write([]string{"Receipts", "Line Items", "Total Qty", "Total Sales", "Total Cost", "Deductions", "Total Remit", "Net Profit", "Margin %"})
-	_ = cw.Write([]string{
+	writeCSVRow(cw, []string{"Executive Summary"})
+	writeCSVRow(cw, []string{"Receipts", "Line Items", "Total Qty", "Total Sales", "Total Cost", "Deductions", "Total Remit", "Net Profit", "Margin %"})
+	writeCSVRow(cw, []string{
 		strconv.Itoa(r.Summary.ReceiptCount), strconv.Itoa(r.Summary.LineCount), fmtDec(r.Summary.TotalQty),
 		fmtDec(r.Summary.TotalSales), fmtDec(r.Summary.TotalCost), fmtDec(r.Summary.TotalDeductions),
 		fmtDec(r.Summary.TotalRemit), fmtDec(r.Summary.TotalProfit), fmtDec(r.Summary.ProfitMargin),
 	})
-	_ = cw.Write([]string{})
+	writeCSVRow(cw, []string{})
 
-	_ = cw.Write([]string{"Breakdown by Period (" + r.GroupBy + ")"})
-	_ = cw.Write([]string{"Period", "Receipts", "Lines", "Total Sales", "Total Cost", "Deductions", "Total Remit", "Net Profit", "Margin %"})
+	writeCSVRow(cw, []string{"Breakdown by Period (" + r.GroupBy + ")"})
+	writeCSVRow(cw, []string{"Period", "Receipts", "Lines", "Total Sales", "Total Cost", "Deductions", "Total Remit", "Net Profit", "Margin %"})
 	for _, p := range r.ByPeriod {
-		_ = cw.Write([]string{p.Period, strconv.Itoa(p.ReceiptCount), strconv.Itoa(p.LineCount), fmtDec(p.TotalSales), fmtDec(p.TotalCost), fmtDec(p.TotalDeductions), fmtDec(p.TotalRemit), fmtDec(p.TotalProfit), fmtDec(p.ProfitMargin)})
+		writeCSVRow(cw, []string{p.Period, strconv.Itoa(p.ReceiptCount), strconv.Itoa(p.LineCount), fmtDec(p.TotalSales), fmtDec(p.TotalCost), fmtDec(p.TotalDeductions), fmtDec(p.TotalRemit), fmtDec(p.TotalProfit), fmtDec(p.ProfitMargin)})
 	}
-	_ = cw.Write([]string{})
+	writeCSVRow(cw, []string{})
 
-	_ = cw.Write([]string{"Breakdown by Supplier & Doc Type"})
-	_ = cw.Write([]string{"Supplier", "Doc Type", "Receipts", "Lines", "Total Sales", "Total Cost", "Deductions", "Total Remit", "Net Profit", "Margin %"})
+	writeCSVRow(cw, []string{"Breakdown by Supplier & Doc Type"})
+	writeCSVRow(cw, []string{"Supplier", "Doc Type", "Receipts", "Lines", "Total Sales", "Total Cost", "Deductions", "Total Remit", "Net Profit", "Margin %"})
 	for _, sd := range r.BySupplierDocType {
-		_ = cw.Write([]string{sd.Supplier, sd.DocType, strconv.Itoa(sd.ReceiptCount), strconv.Itoa(sd.LineCount), fmtDec(sd.TotalSales), fmtDec(sd.TotalCost), fmtDec(sd.TotalDeductions), fmtDec(sd.TotalRemit), fmtDec(sd.TotalProfit), fmtDec(sd.ProfitMargin)})
+		writeCSVRow(cw, []string{sd.Supplier, sd.DocType, strconv.Itoa(sd.ReceiptCount), strconv.Itoa(sd.LineCount), fmtDec(sd.TotalSales), fmtDec(sd.TotalCost), fmtDec(sd.TotalDeductions), fmtDec(sd.TotalRemit), fmtDec(sd.TotalProfit), fmtDec(sd.ProfitMargin)})
 	}
-	_ = cw.Write([]string{})
+	writeCSVRow(cw, []string{})
 
-	_ = cw.Write([]string{"Customer Breakdown"})
-	_ = cw.Write([]string{"Customer Name", "Receipts", "Lines", "Total Sales", "Total Remit", "Net Profit", "Margin %"})
+	writeCSVRow(cw, []string{"Customer Breakdown"})
+	writeCSVRow(cw, []string{"Customer Name", "Receipts", "Lines", "Total Sales", "Total Remit", "Net Profit", "Margin %"})
 	for _, c := range r.TopCustomers {
-		_ = cw.Write([]string{c.CustomerName, strconv.Itoa(c.ReceiptCount), strconv.Itoa(c.LineCount), fmtDec(c.TotalSales), fmtDec(c.TotalRemit), fmtDec(c.TotalProfit), fmtDec(c.ProfitMargin)})
+		writeCSVRow(cw, []string{c.CustomerName, strconv.Itoa(c.ReceiptCount), strconv.Itoa(c.LineCount), fmtDec(c.TotalSales), fmtDec(c.TotalRemit), fmtDec(c.TotalProfit), fmtDec(c.ProfitMargin)})
 	}
-	_ = cw.Write([]string{})
+	writeCSVRow(cw, []string{})
 
-	_ = cw.Write([]string{"Item Breakdown"})
-	_ = cw.Write([]string{"Item Code", "Description", "Lines", "Total Qty", "Total Sales", "Total Cost", "Net Profit", "Margin %"})
+	writeCSVRow(cw, []string{"Item Breakdown"})
+	writeCSVRow(cw, []string{"Item Code", "Description", "Lines", "Total Qty", "Total Sales", "Total Cost", "Net Profit", "Margin %"})
 	for _, it := range r.TopItems {
-		_ = cw.Write([]string{it.ItemCode, it.Description, strconv.Itoa(it.LineCount), fmtDec(it.TotalQty), fmtDec(it.TotalSales), fmtDec(it.TotalCost), fmtDec(it.TotalProfit), fmtDec(it.ProfitMargin)})
+		writeCSVRow(cw, []string{it.ItemCode, it.Description, strconv.Itoa(it.LineCount), fmtDec(it.TotalQty), fmtDec(it.TotalSales), fmtDec(it.TotalCost), fmtDec(it.TotalProfit), fmtDec(it.ProfitMargin)})
 	}
 	cw.Flush()
 }
@@ -551,20 +612,20 @@ func writeLineItemsCSV(w http.ResponseWriter, filename string, company domain.Co
 	cw := startCSVWriter(w, filename)
 	writeCSVMetadata(cw, company, title, filters)
 
-	_ = cw.Write([]string{"Date", "Status", "Doc Type", "Doc No.", "Customer", "Supplier", "Item Code", "Item Description", "UOM", "Qty", "Price", "Total Sales", "Cost", "Total Cost", "Patong", "POS Charge", "WT 2307", "Total Remit", "Profit", "Margin %", "Remarks"})
+	writeCSVRow(cw, []string{"Date", "Status", "Doc Type", "Doc No.", "Customer", "Supplier", "Item Code", "Item Description", "UOM", "Qty", "Price", "Total Sales", "Cost", "Total Cost", "Patong", "POS Charge", "WT 2307", "Total Remit", "Profit", "Margin %", "Remarks"})
 	for _, r := range rows {
 		cust := ""
 		if r.CustomerName != nil {
 			cust = *r.CustomerName
 		}
-		_ = cw.Write([]string{
+		writeCSVRow(cw, []string{
 			r.DocDate.Format("2006-01-02"), r.DocStatus, r.DocType, r.DocNumber, cust, r.Supplier,
 			r.ItemCode, r.Description, r.UOM, fmtDec(r.Qty), fmtDec(r.Price), fmtDec(r.TotalSales),
 			fmtDec(r.Cost), fmtDec(r.TotalCost), fmtDec(r.Patong), fmtDec(r.POSCharge), fmtDec(r.WT2307),
 			fmtDec(r.TotalRemit), fmtDec(r.Profit), fmtDec(r.ProfitMargin), r.Remarks,
 		})
 	}
-	_ = cw.Write([]string{
+	writeCSVRow(cw, []string{
 		"TOTAL", fmt.Sprintf("%d lines", totals.Count), "", "", "", "", "", "", "",
 		fmtDec(totals.TotalQty), "", fmtDec(totals.TotalSales), "", fmtDec(totals.TotalCost),
 		fmtDec(totals.TotalPatong), fmtDec(totals.TotalPOSCharge), fmtDec(totals.TotalWT2307),
@@ -577,19 +638,19 @@ func writeReceiptsCSV(w http.ResponseWriter, filename string, company domain.Com
 	cw := startCSVWriter(w, filename)
 	writeCSVMetadata(cw, company, title, filters)
 
-	_ = cw.Write([]string{"Date", "Status", "Doc Type", "Doc No.", "Customer", "TIN No.", "Supplier", "Items", "Total Sales", "Total Cost", "Patong", "POS Charge", "WT 2307", "Total Remit", "Profit", "Margin %"})
+	writeCSVRow(cw, []string{"Date", "Status", "Doc Type", "Doc No.", "Customer", "TIN No.", "Supplier", "Items", "Total Sales", "Total Cost", "Patong", "POS Charge", "WT 2307", "Total Remit", "Profit", "Margin %"})
 	for _, grp := range receipts {
 		docNo := grp.DocNumber
 		if strings.TrimSpace(docNo) == "" {
 			docNo = fmt.Sprintf("#%d", grp.FirstSaleID)
 		}
-		_ = cw.Write([]string{
+		writeCSVRow(cw, []string{
 			grp.DocDate.Format("2006-01-02"), grp.DocStatus, grp.DocType, docNo, grp.CustomerName, grp.TINNo, grp.Supplier,
 			strconv.Itoa(grp.ItemCount), fmtDec(grp.TotalSales), fmtDec(grp.TotalCost), fmtDec(grp.TotalPatong),
 			fmtDec(grp.TotalPOSCharge), fmtDec(grp.TotalWT2307), fmtDec(grp.TotalRemit), fmtDec(grp.TotalProfit), fmtDec(grp.ProfitMargin),
 		})
 	}
-	_ = cw.Write([]string{
+	writeCSVRow(cw, []string{
 		"TOTAL", fmt.Sprintf("%d receipts", len(receipts)), "", "", "", "", "",
 		strconv.Itoa(totals.Count), fmtDec(totals.TotalSales), fmtDec(totals.TotalCost), fmtDec(totals.TotalPatong),
 		fmtDec(totals.TotalPOSCharge), fmtDec(totals.TotalWT2307), fmtDec(totals.TotalRemit), fmtDec(totals.TotalProfit), fmtDec(totals.ProfitMargin),
@@ -927,15 +988,15 @@ func writeCostAnomalyCSV(w http.ResponseWriter, filename string, company domain.
 	cw := startCSVWriter(w, filename)
 	writeCSVMetadata(cw, company, title, filters)
 
-	_ = cw.Write([]string{"Rank", "Date", "Status", "Doc Type", "Doc No.", "Customer", "Supplier", "Item Code", "Description", "Ref PL", "Anomaly Reason", "Qty", "Sale UOM", "Sale Unit Cost", "PL UOM", "PL Unit Cost", "Expected Unit Cost", "Unit Variance", "Total Variance", "Abs. Variance", "Variance %"})
+	writeCSVRow(cw, []string{"Rank", "Date", "Status", "Doc Type", "Doc No.", "Customer", "Supplier", "Item Code", "Description", "Ref PL", "Anomaly Reason", "Qty", "Sale UOM", "Sale Unit Cost", "PL UOM", "PL Unit Cost", "Expected Unit Cost", "Unit Variance", "Total Variance", "Abs. Variance", "Variance %"})
 	for _, r := range report.Rows {
-		_ = cw.Write([]string{
+		writeCSVRow(cw, []string{
 			strconv.Itoa(r.Rank), r.DocDate.Format("2006-01-02"), r.DocStatus, r.DocType, r.DocNumber, r.CustomerName, r.Supplier,
 			r.ItemCode, r.Description, r.DisplayRefPL(), r.AnomalyReason, fmtDec(r.Qty), r.SaleUOM, fmtDec(r.SaleUnitCost),
 			r.PLUOM, fmtDec(r.PLRawUnitCost), fmtDec(r.ExpectedUnitCost), fmtDec(r.UnitVariance), fmtDec(r.TotalVariance), fmtDec(r.AbsTotalVariance), fmtDec(r.VariancePct),
 		})
 	}
-	_ = cw.Write([]string{
+	writeCSVRow(cw, []string{
 		"TOTAL", fmt.Sprintf("%d anomalies", report.Summary.MismatchCount), "", "", "", "", "", "", "", "", "",
 		"", "", fmtDec(report.Summary.TotalSaleCost), "", "", fmtDec(report.Summary.TotalExpectedCost), "",
 		fmtDec(report.Summary.NetVariance), fmtDec(report.Summary.AbsTotalVarianceSum), "",

@@ -2,9 +2,12 @@ package handlers
 
 import (
 	"bytes"
+	"encoding/csv"
 	"html/template"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -251,6 +254,216 @@ func TestReportExports_XLSX_CSV_PDF(t *testing.T) {
 
 			if rec.Code != http.StatusBadRequest {
 				t.Errorf("expected 400 for invalid format, got %d", rec.Code)
+			}
+		})
+	}
+}
+
+func TestSanitizeCSVCell(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{name: "empty string", in: "", want: ""},
+		{name: "spaces only", in: "   ", want: "   "},
+		{name: "normal text", in: "Alpha Motors", want: "Alpha Motors"},
+		{name: "date string", in: "2026-03-10", want: "2026-03-10"},
+		{name: "item code with inner dash", in: "ITM-01", want: "ITM-01"},
+		{name: "positive decimal", in: "123.45", want: "123.45"},
+		{name: "leading newline before safe text", in: "\nhello", want: "\nhello"},
+		{name: "equals formula", in: "=SUM(A1:A2)", want: "'=SUM(A1:A2)"},
+		{name: "plus formula", in: "+1+1", want: "'+1+1"},
+		{name: "plus number", in: "+123.45", want: "'+123.45"},
+		{name: "minus formula", in: "-1+1", want: "'-1+1"},
+		{name: "minus command", in: "-cmd|'/C calc'!A0", want: "'-cmd|'/C calc'!A0"},
+		{name: "bare minus", in: "-", want: "'-"},
+		{name: "minus dot only", in: "-.", want: "'-."},
+		{name: "at formula", in: "@SUM(1+1)", want: "'@SUM(1+1)"},
+		{name: "raw leading tab", in: "\tnormal", want: "'\tnormal"},
+		{name: "raw leading tab with minus number", in: "\t-1", want: "'\t-1"},
+		{name: "raw leading tab with equals", in: "\t=1+1", want: "'\t=1+1"},
+		{name: "raw leading carriage return", in: "\rnormal", want: "'\rnormal"},
+		{name: "raw leading cr with formula", in: "\r=1+1", want: "'\r=1+1"},
+		{name: "leading space before equals", in: " =1+1", want: "' =1+1"},
+		{name: "leading mixed whitespace before plus", in: " \t\r\n+cmd|calc", want: "' \t\r\n+cmd|calc"},
+		{name: "leading newline before equals", in: "\n=1+1", want: "'\n=1+1"},
+		{name: "leading newline before at", in: "\n@SUM(1)", want: "'\n@SUM(1)"},
+		{name: "leading space before negative number", in: " -123.45", want: "' -123.45"},
+		{name: "leading newline before negative number", in: "\n-42.50", want: "'\n-42.50"},
+		{name: "legitimate negative decimal", in: "-42.50", want: "-42.50"},
+		{name: "legitimate negative integer", in: "-100", want: "-100"},
+		{name: "legitimate negative zero decimal", in: "-0.00", want: "-0.00"},
+		{name: "trailing space after negative number", in: "-42.50 ", want: "'-42.50 "},
+		{name: "negative infinity string", in: "-Inf", want: "'-Inf"},
+		{name: "negative nan string", in: "-NaN", want: "'-NaN"},
+		{name: "negative scientific overflow", in: "-1e1000", want: "'-1e1000"},
+		{name: "malformed multiple dots", in: "-1.2.3", want: "'-1.2.3"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := sanitizeCSVCell(tc.in); got != tc.want {
+				t.Errorf("sanitizeCSVCell(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
+func parseCSVRecordsForTest(t *testing.T, raw []byte) [][]string {
+	t.Helper()
+	cleaned := bytes.TrimPrefix(raw, []byte{0xEF, 0xBB, 0xBF})
+	r := csv.NewReader(bytes.NewReader(cleaned))
+	r.FieldsPerRecord = -1
+	records, err := r.ReadAll()
+	if err != nil {
+		t.Fatalf("failed to parse CSV output: %v\nraw:\n%s", err, string(cleaned))
+	}
+	return records
+}
+
+func flattenCSVCells(records [][]string) []string {
+	var cells []string
+	for _, row := range records {
+		cells = append(cells, row...)
+	}
+	return cells
+}
+
+func TestReportExports_CSVFormulaSanitization(t *testing.T) {
+	setupIsolatedTestDB(t)
+
+	if err := db.SetSystemSetting("company_name", "=EVIL_CO()"); err != nil {
+		t.Fatalf("failed to set company_name: %v", err)
+	}
+	if _, err := db.DB.Exec(`INSERT INTO items (id, code, description, default_uom) VALUES (1, '=ITM01', '+Brake Pad Formula', 'PCS')`); err != nil {
+		t.Fatalf("failed to seed item: %v", err)
+	}
+
+	d1 := time.Date(2026, 4, 2, 9, 0, 0, 0, time.UTC)
+	if _, err := db.DB.Exec(`
+		INSERT INTO receiving_logs (supplier, date, pl_no, item_id, qty, uom, unit_price, less1, less2, cost, total_cost, markup, selling_price)
+		VALUES ('=SUP', ?, '-PL100', 1, 10, 'PCS', 100, 0, 0, 100, 1000, 0, 150)
+	`, d1); err != nil {
+		t.Fatalf("failed to seed receiving_logs: %v", err)
+	}
+
+	if _, err := db.DB.Exec(`
+		INSERT INTO sales_details (doc_type, doc_status, doc_date, doc_number, customer_name, tin_no, address, supplier, item_id, qty, uom, price, total_sales, cost, total_cost, patong, pos_charge, wt_2307, total_remit, profit, profit_margin, remarks, ref_pl)
+		VALUES ('SI', 'Posted', ?, '@DOC-1', '=CMD|calc', ?, 'Manila', '=SUP', 1, 2, 'PCS', 50, 100, 80, 160, 0, 0, 0, 100, -60, -60, ?, '-PL100')
+	`, d1, "+TIN-1", "\t-1"); err != nil {
+		t.Fatalf("failed to seed sales_details: %v", err)
+	}
+
+	app := &App{Templates: parseReportTemplatesForTest()}
+	query := "?format=csv&customer=" + url.QueryEscape("=CMD") + "&search=" + url.QueryEscape("+Brake")
+
+	endpoints := []struct {
+		name              string
+		handler           http.HandlerFunc
+		path              string
+		expectedSanitized []string
+		expectedNegative  string
+		rawPayloads       []string
+	}{
+		{
+			name:    "overview",
+			handler: app.ExportSalesOverviewHandler,
+			path:    "/reports/sales-overview/export",
+			expectedSanitized: []string{
+				"'=EVIL_CO() - Sales Overview Report",
+				"'=CMD",
+				"'+Brake",
+				"'=SUP",
+				"'=CMD|calc",
+				"'=ITM01",
+				"'+Brake Pad Formula",
+			},
+			expectedNegative: "-60.00",
+			rawPayloads:      []string{"=CMD", "+Brake", "=SUP", "=CMD|calc", "=ITM01", "+Brake Pad Formula"},
+		},
+		{
+			name:    "line_items",
+			handler: app.ExportSalesLineItemsHandler,
+			path:    "/reports/sales-line-items/export",
+			expectedSanitized: []string{
+				"'=EVIL_CO() - Sales Detailed Report by Line Item",
+				"'=CMD",
+				"'+Brake",
+				"'@DOC-1",
+				"'=CMD|calc",
+				"'=SUP",
+				"'=ITM01",
+				"'+Brake Pad Formula",
+				"'\t-1",
+			},
+			expectedNegative: "-60.00",
+			rawPayloads:      []string{"=CMD", "+Brake", "@DOC-1", "=CMD|calc", "=SUP", "=ITM01", "+Brake Pad Formula", "\t-1"},
+		},
+		{
+			name:    "receipts",
+			handler: app.ExportSalesReceiptsHandler,
+			path:    "/reports/sales-receipts/export",
+			expectedSanitized: []string{
+				"'=EVIL_CO() - Sales Detailed Report by Receipt",
+				"'=CMD",
+				"'+Brake",
+				"'@DOC-1",
+				"'=CMD|calc",
+				"'+TIN-1",
+				"'=SUP",
+			},
+			expectedNegative: "-60.00",
+			rawPayloads:      []string{"=CMD", "+Brake", "@DOC-1", "=CMD|calc", "+TIN-1", "=SUP"},
+		},
+		{
+			name:    "cost_anomaly",
+			handler: app.ExportCostAnomalyReportHandler,
+			path:    "/reports/cost-anomaly/export",
+			expectedSanitized: []string{
+				"'=EVIL_CO() - Audit Report: Item Cost Anomaly",
+				"'=CMD",
+				"'+Brake",
+				"'@DOC-1",
+				"'=CMD|calc",
+				"'=SUP",
+				"'=ITM01",
+				"'+Brake Pad Formula",
+				"'-PL100",
+			},
+			expectedNegative: "-40.00",
+			rawPayloads:      []string{"=CMD", "+Brake", "@DOC-1", "=CMD|calc", "=SUP", "=ITM01", "+Brake Pad Formula", "-PL100"},
+		},
+	}
+
+	for _, ep := range endpoints {
+		t.Run(ep.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, ep.path+query, nil)
+			rec := httptest.NewRecorder()
+			ep.handler(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+			}
+
+			records := parseCSVRecordsForTest(t, rec.Body.Bytes())
+			cells := flattenCSVCells(records)
+
+			for _, want := range ep.expectedSanitized {
+				if !slices.Contains(cells, want) {
+					t.Errorf("expected sanitized cell %q in %s CSV; cells=%v", want, ep.name, cells)
+				}
+			}
+			for _, raw := range ep.rawPayloads {
+				if slices.Contains(cells, raw) {
+					t.Errorf("unsanitized payload cell %q leaked in %s CSV", raw, ep.name)
+				}
+			}
+			if !slices.Contains(cells, ep.expectedNegative) {
+				t.Errorf("expected finite negative number %q to remain unescaped in %s CSV; cells=%v", ep.expectedNegative, ep.name, cells)
+			}
+			if slices.Contains(cells, "'"+ep.expectedNegative) {
+				t.Errorf("finite negative number %q was unexpectedly prefixed with apostrophe in %s CSV", ep.expectedNegative, ep.name)
 			}
 		})
 	}
